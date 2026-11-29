@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "postinstall": "patch-package",
     "dev": "next dev",
     "build": "next build",
     "build:prod": "node scripts/build-prod.mjs",
@@ -19,8 +20,10 @@
     "verify:cloud": "node scripts/verify-cloud.mjs"
   },
   "dependencies": {
+    "@capacitor-community/speech-recognition": "^7.0.1",
     "@capacitor/android": "^7.4.3",
     "@capacitor/app": "^7.1.0",
+    "@capacitor/app-launcher": "^7.0.4",
     "@capacitor/browser": "^7.0.5",
     "@capacitor/camera": "^7.0.5",
     "@capacitor/core": "^7.4.3",
@@ -44,6 +47,7 @@
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
     "autoprefixer": "^10.4.19",
+    "patch-package": "^8.0.1",
     "postcss": "^8.4.39",
     "tailwindcss": "^3.4.6",
     "typescript": "^5.5.3"
