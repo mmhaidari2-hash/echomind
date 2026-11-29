@@ -23,8 +23,18 @@
  *
  * Status revalidates itself (focus, visibility, interval, auth-ready)
  * — there is no manual Refresh button. The orb is alive: it breathes
- * when idle, ripples while the mic listens, spins its golden core
- * while EchoMind thinks, and pulses crisply while an action runs.
+ * when idle, spins its golden core while EchoMind thinks, and pulses
+ * crisply while an action runs.
+ *
+ * Round 12 — the orb is NO LONGER a microphone. Mahdi: «اون
+ * میکروفونی که وسطه رو نذار» — the middle mic goes. Tapping the orb
+ * opens the Message Sphere: the messages EchoMind wants to give him
+ * (work it did — «اینا رو من انجام دادم، تو لیسته چک کن» — and work
+ * it wants to do), cycling one by one «مثل کره بچرخه». Voice lives
+ * only in the composer mic now (ChatInput) and the home-screen Mic
+ * widget / Speak notification (NativeShell → ChatInput); the orb
+ * dispatches no listen events at all. The orb keeps its
+ * thinking/executing visual states — those are not voice.
  *
  * The hub renders statically — no scroll-linked reveal
  * (IntersectionObserver / whileInView), no 3D pointer parallax, and
@@ -42,17 +52,19 @@
  * stays painted while scrolling. The only motion left on the hub is
  * state-driven (orb states, the "so what?" crossfade on selection).
  *
- * The orb IS a microphone (round 3) and a HOLD-TO-TALK control
- * (round 4): press-and-hold it and it turns RED while recording;
- * releasing stops it and it goes back to gold. A quick tap also
- * starts listening, and the orb itself is the red STOP control.
+ * The orb IS the Message Sphere (round 12): tapping it opens the
+ * messages EchoMind wants to give the owner — work it did and work
+ * it wants to do — cycling one by one, like a globe turning. It is
+ * NOT a microphone any more (rounds 3–11): no hold-to-talk, no
+ * tap-to-listen, no listen events from the orb. Voice lives in the
+ * composer mic and the home-screen Mic widget.
  *
  * Dark Obsidian design (obsidian, dark glass, Amber-Gold),
  * shadcn Button for the connect action.
  * Bilingual EN/FA; the orbit is symmetric so RTL needs no mirror.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 
 import { Browser } from "@capacitor/browser";
@@ -60,7 +72,9 @@ import { Browser } from "@capacitor/browser";
 import { AnimatedCount, GlassCard, Kbd, LivingOrb, SpotlightCard, StatusDot, type OrbState } from "./Glass";
 import { BrandIcon } from "./BrandIcons";
 import { Button } from "./ui/button";
-import { LISTEN_MODE, LISTEN_REQUEST, LISTEN_STOP_REQUEST } from "./NativeShell";
+import MessageSphere from "./MessageSphere";
+import { useSphereMessages } from "../hooks/useSphereMessages";
+import { toFaDigits } from "@/services/messageSphere";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
 import {
   HUB_APPS,
@@ -75,10 +89,6 @@ import {
 } from "./hubApps";
 
 type Lang = "en" | "fa";
-
-/** A press held at least this long is a hold (release stops); a
-    shorter press is a tap (listening continues until tapped again). */
-const HOLD_MS = 300;
 
 const STRINGS = {
   hubLabel: { en: "EchoMind hub", fa: "هاب اکومایند" },
@@ -99,14 +109,17 @@ const STRINGS = {
     en: "Sign in to EchoMind first, then connect your apps from here.",
     fa: "اول وارد اکومایند شوید، بعد برنامه‌هایتان را از همین‌جا وصل کنید.",
   },
-  orbTap: { en: "Hold the orb to talk", fa: "برای صحبت، دایره را نگه دارید" },
-  orbStop: {
-    en: "Listening… tap the orb to stop",
-    fa: "در حال شنیدن… برای توقف روی دایره بزنید",
+  orbSphereTap: {
+    en: "Tap the sphere to see your messages",
+    fa: "روی دایره بزن — پیام‌ها رو ببین",
   },
-  orbHoldStop: {
-    en: "Recording — release to stop",
-    fa: "در حال ضبط — برای توقف رها کنید",
+  orbSphereUnread: {
+    en: (n: number) => `${n} new ${n === 1 ? "message" : "messages"} — tap the sphere`,
+    fa: (n: number) => `${toFaDigits(n)} پیام تازه — روی دایره بزن`,
+  },
+  orbSphereOpen: {
+    en: "Messages — tap a message to see the full list",
+    fa: "پیام‌ها — روی پیام بزن تا لیست کامل رو ببینی",
   },
 } as const;
 
@@ -170,17 +183,10 @@ export default function HomeHub({
   const [selectedId, setSelectedId] = useState<HubAppId>("gmail");
   const [connectingId, setConnectingId] = useState<HubAppId | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  /** Whether the current session was started by a hold or a tap —
-      the teacher line under the orb reads it. */
-  const [listenMode, setListenMode] = useState<"hold" | "tap">("tap");
-  /** True while the orb is physically held down — drives the red
-      recording state immediately, before listening even starts. */
-  const [orbPressed, setOrbPressed] = useState(false);
-  const orbPressStartRef = useRef(0);
-  const orbPressedRef = useRef(false);
-  const orbPressHandledRef = useRef(0);
-  const listeningRef = useRef(false);
+  /** The Message Sphere (round 12): tapping the orb opens the
+      message card under it; tapping again closes it. */
+  const [messageOpen, setMessageOpen] = useState(false);
+  const sphere = useSphereMessages(lang);
 
   /* Reduced motion skips the "so what?" crossfade (plain swap). The
      orbit itself has no pointer parallax: it is mouse-only, does
@@ -199,118 +205,53 @@ export default function HomeHub({
      visibility and auth-ready. */
   useLiveRefresh(load, { intervalMs: 30_000 });
 
-  /* The mic lives in the chat dock; it announces its state so the
-     orb can ripple while listening. The event detail carries the
-     listen mode (hold/tap) so the teacher line under the orb can say
-     "release to stop" for a hold and "tap to stop" for a tap. */
+  /** Round 12 — the orb is a message sphere, not a microphone.
+      Tapping it opens the sphere; opening marks the current
+      messages seen (the owner is viewing them), which clears the
+      unread badge. The orb dispatches NO listen events: voice lives
+      only in the composer mic and the Mic widget / Speak
+      notification, which talk to ChatInput directly. */
+  const toggleMessageSphere = useCallback(() => {
+    if (!messageOpen) sphere.markAllSeen();
+    setMessageOpen((open) => !open);
+  }, [messageOpen, sphere]);
+
+  /* While the sphere stays open it auto-advances through all the
+     messages, so a terminal transition arriving mid-view is seen
+     too — mark it seen on each refresh while open. */
   useEffect(() => {
-    const onListening = (event: Event) => {
-      const detail = (event as CustomEvent<{ listening?: boolean; mode?: "hold" | "tap" } | boolean>)
-        .detail;
-      if (typeof detail === "boolean") {
-        setListening(detail);
-        return;
-      }
-      setListening(Boolean(detail?.listening));
-      if (detail?.mode === "hold" || detail?.mode === "tap") {
-        setListenMode(detail.mode);
-      }
-    };
-    window.addEventListener("echomind-listening", onListening);
-    return () => window.removeEventListener("echomind-listening", onListening);
+    if (messageOpen) sphere.markAllSeen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messageOpen, sphere.messages]);
+
+  /** "Check the list": close the sphere first, then scroll once the
+      layout has settled. The card unmounting shortens the hero
+      above the list, so scrolling in the same tick would aim at a
+      target that moves mid-scroll (the probe measured top -131
+      that way). rAF + a short timeout lets the unmount land first. */
+  const openFullList = useCallback(() => {
+    setMessageOpen(false);
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        document
+          .getElementById("echomind-delegated-work")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+    });
   }, []);
 
-  useEffect(() => {
-    listeningRef.current = listening;
-  }, [listening]);
+  /** Round 12: the orb's only states are idle / thinking /
+      executing. "listening" and "recording" no longer come from the
+      orb — it is not a microphone any more. (The LivingOrb states
+      still exist in Glass.tsx / globals.css for the component's own
+      API; nothing sets them from here.) */
+  const orbState: OrbState = executing ? "executing" : thinking ? "thinking" : "idle";
 
-  /** Hold-to-talk on the orb (round 4), exactly as Mahdi specified:
-      press-and-hold starts listening and the orb turns RED while
-      held; releasing stops it and it goes back to gold immediately.
-      A quick tap also starts listening (tap mode) and the orb itself
-      is the red STOP control. Stopping must ALWAYS work — releasing
-      cancels even a start that is still pending (the hook's
-      generation token makes that true; the stop request is honoured
-      unconditionally there). */
-  const onOrbPointerDown = (event: React.PointerEvent) => {
-    event.preventDefault();
-    orbPressHandledRef.current = Date.now();
-    orbPressStartRef.current = Date.now();
-    orbPressedRef.current = true;
-    setOrbPressed(true);
-    if (listeningRef.current) {
-      // Tapping the orb while listening stops it.
-      window.dispatchEvent(new Event(LISTEN_STOP_REQUEST));
-      return;
-    }
-    setListenMode("hold");
-    window.dispatchEvent(
-      new CustomEvent(LISTEN_REQUEST, { detail: { mode: "hold" as const } }),
-    );
-  };
-
-  const endOrbPress = () => {
-    if (!orbPressedRef.current) return;
-    orbPressedRef.current = false;
-    setOrbPressed(false);
-    // Round 10 — the click after this release must never restart a
-    // session (see onOrbClick below): refresh the handled timestamp
-    // so the 600ms click guard always suppresses it.
-    orbPressHandledRef.current = Date.now();
-    const heldMs = Date.now() - orbPressStartRef.current;
-    if (heldMs >= HOLD_MS) {
-      // It was a hold: releasing stops listening.
-      window.dispatchEvent(new Event(LISTEN_STOP_REQUEST));
-      return;
-    }
-    // A quick tap: the session keeps listening in tap mode.
-    //
-    // Round 10 ROOT CAUSE (orb "does nothing", mic works): this
-    // branch used to re-dispatch LISTEN_REQUEST to flip the
-    // teacher line to "tap". That re-dispatch is a START request,
-    // and it also fires on the pointerup of the TAP THAT STOPS a
-    // session: pointerdown dispatches STOP, then pointerup
-    // re-dispatches START — ChatInput's startIfRequested sees
-    // listening/starting already false and restarts a new session.
-    // The restart cancels the stop's 700ms harvest (start() calls
-    // clearHarvest) and resets the transcript, so the utterance is
-    // lost: no auto-send, no transcribe call, the orb just keeps
-    // recording. The mic never re-dispatches a start on release,
-    // which is why the mic worked and the orb did not. The teacher
-    // line reads HomeHub's own listenMode state, so flipping that
-    // is all this branch needs to do locally — the LISTEN_MODE
-    // event below only retargets the composer's copy of the mode
-    // (it never starts or stops anything).
-    setListenMode("tap");
-    window.dispatchEvent(
-      new CustomEvent(LISTEN_MODE, { detail: { mode: "tap" as const } }),
-    );
-  };
-
-  const onOrbClick = () => {
-    // Pointer events already handled this press (touch/mouse). Only
-    // a keyboard / assistive activation reaches here without one.
-    // Round 10: endOrbPress refreshes orbPressHandledRef on every
-    // release, so a click fired after a hold of 600ms+ is also
-    // suppressed — without that, the click's LISTEN_REQUEST
-    // restarted the session the release had just stopped (the
-    // closure's `listening` had already flipped false), cancelling
-    // the harvest and losing the transcript exactly like the
-    // tap-release re-dispatch did.
-    if (Date.now() - orbPressHandledRef.current < 600) return;
-    window.dispatchEvent(
-      new Event(listening ? LISTEN_STOP_REQUEST : LISTEN_REQUEST),
-    );
-  };
-
-  const orbState: OrbState =
-    orbPressed || listening
-      ? "recording"
-      : executing
-        ? "executing"
-        : thinking
-          ? "thinking"
-          : "idle";
+  const teacherLine = messageOpen
+    ? STRINGS.orbSphereOpen[lang]
+    : sphere.unreadCount > 0
+      ? STRINGS.orbSphereUnread[lang](sphere.unreadCount)
+      : STRINGS.orbSphereTap[lang];
 
   const connectedCount = HUB_APPS.filter((app) => states[app.id] === "connected").length;
   const selected = HUB_APPS.find((app) => app.id === selectedId) ?? HUB_APPS[0];
@@ -511,28 +452,46 @@ export default function HomeHub({
             />
           </svg>
 
-          {/* Centre: the living orb — a real button (round 3), a
-              hold-to-talk control (round 4). Press-and-hold: RED
-              while recording, gold again on release. Quick tap:
-              starts listening; tap again to stop. No text stamped
-              across it — the brand title sits above it in the hero.
-              Centred with margins, not transforms: a -translate
-              centring is a transform layer the mobile GPU can
-              mis-cull, same failure as the orbit nodes. */}
+          {/* Centre: the living orb — a real button (round 3), now
+              the Message Sphere (round 12): one tap opens the
+              messages, another closes them. No hold-to-talk, no
+              tap-to-listen, no listen events — the orb is not a
+              microphone any more. No text stamped across it — the
+              brand title sits above it in the hero. Centred with
+              margins, not transforms: a -translate centring is a
+              transform layer the mobile GPU can mis-cull, same
+              failure as the orbit nodes.
+              The rotating wrapper (.echomind-sphere-rotator) turns
+              the sphere itself while the messages cycle — the
+              "like a globe" Mahdi asked for. The rotation lives on
+              this dedicated wrapper around the orb ONLY: never on
+              the orbit container, never on the node buttons
+              (rounds 3/5 — transformed layers vanish on his
+              Samsung). The unread badge rides on the orb button
+              itself, same rule. */}
           <button
             type="button"
-            onPointerDown={onOrbPointerDown}
-            onPointerUp={endOrbPress}
-            onPointerCancel={endOrbPress}
-            onPointerLeave={endOrbPress}
-            onClick={onOrbClick}
-            onContextMenu={(event) => event.preventDefault()}
-            aria-label={listening ? STRINGS.orbStop[lang] : STRINGS.orbTap[lang]}
-            aria-pressed={listening}
-            className="absolute left-1/2 top-1/2 cursor-pointer touch-none select-none rounded-full outline-none transition focus-visible:ring-2 focus-visible:ring-gold/70 focus-visible:ring-offset-2 focus-visible:ring-offset-obsidian active:brightness-110"
+            onClick={toggleMessageSphere}
+            aria-label={teacherLine}
+            aria-pressed={messageOpen}
+            data-sphere-orb="true"
+            className="absolute left-1/2 top-1/2 cursor-pointer select-none rounded-full outline-none transition focus-visible:ring-2 focus-visible:ring-gold/70 focus-visible:ring-offset-2 focus-visible:ring-offset-obsidian active:brightness-110"
             style={{ marginLeft: -75, marginTop: -75 }}
           >
-            <LivingOrb size={150} state={orbState} />
+            <span
+              className={`block rounded-full ${messageOpen ? "echomind-sphere-rotator" : ""}`}
+            >
+              <LivingOrb size={150} state={orbState} />
+            </span>
+            {sphere.unreadCount > 0 ? (
+              <span
+                aria-hidden="true"
+                data-sphere-badge="true"
+                className="absolute -top-1 -end-1 flex h-7 min-w-7 items-center justify-center rounded-full bg-gold px-1.5 text-xs font-bold tabular-nums text-obsidian"
+              >
+                {lang === "fa" ? toFaDigits(sphere.unreadCount) : sphere.unreadCount}
+              </span>
+            ) : null}
           </button>
 
           {/* Front band (round 7, mockup): the near side of the Saturn
@@ -627,21 +586,31 @@ export default function HomeHub({
           })}
       </div>
 
-      {/* The orb is a microphone: a one-line teacher when idle, the
-          listening state while recording — "release to stop" for a
-          hold, "tap to stop" for a tap. */}
+      {/* The orb is the Message Sphere (round 12): a one-line
+          teacher when closed — the unread count when there is news
+          — and the open hint while the messages cycle. */}
       <p
         role="status"
+        data-sphere-teacher="true"
         className={`mt-1 text-center text-[11px] font-semibold ${
-          listening ? "text-gold" : "text-muted"
+          messageOpen || sphere.unreadCount > 0 ? "text-gold" : "text-muted"
         }`}
       >
-        {listening
-          ? listenMode === "hold"
-            ? STRINGS.orbHoldStop[lang]
-            : STRINGS.orbStop[lang]
-          : STRINGS.orbTap[lang]}
+        {teacherLine}
       </p>
+
+      {/* The sphere itself: one message at a time, cycling like a
+          globe. Mounted only while open. */}
+      {messageOpen ? (
+        <MessageSphere
+          lang={lang}
+          messages={sphere.messages}
+          loading={sphere.loading}
+          error={sphere.error}
+          unauthenticated={sphere.unauthenticated}
+          onOpenList={openFullList}
+        />
+      ) : null}
 
       {/* "So what?" — the selected app, and its connect action.
           Dense command-row layout (Raycast): object id + status dot

@@ -614,6 +614,26 @@ html[dir="rtl"] body {
   }
 }
 
+/* Message Sphere (round 12) — the globe turn. The rotation lives
+   on a dedicated wrapper around the orb ONLY (see HomeHub): never
+   on the orbit container, never on the node buttons — a transform
+   on those layers is what a mobile GPU mis-culls (rounds 3/5).
+   One slow revolution (~16 s) so the specular highlight sweeps
+   around the sphere while the messages cycle underneath it. The
+   wrapper is a plain block around the round orb; the rotation is
+   the only transform on it. */
+.echomind-sphere-rotator {
+  display: block;
+  border-radius: 9999px;
+  animation: echomind-sphere-turn 16s linear infinite;
+}
+
+@keyframes echomind-sphere-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes echomind-orb-execute {
   0%,
   100% {
@@ -782,6 +802,13 @@ html[dir="rtl"] body {
   .echomind-living-orb[data-state="thinking"],
   .echomind-living-orb[data-state="executing"],
   .echomind-living-orb[data-state="recording"] {
+    animation: none;
+  }
+
+  /* Message Sphere (round 12): no globe turn on reduced motion —
+     the messages still cycle (the card content changes), only the
+     spinning element stops. */
+  .echomind-sphere-rotator {
     animation: none;
   }
 
