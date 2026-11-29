@@ -12,6 +12,10 @@
  *    error on a generic failure, busy when already recording;
  *  - stop(): no-speech when nothing was recorded, otherwise a blob
  *    of the picked mime type;
+ *  - round 11: stop() returns even when the recorder never fires
+ *    onstop (bounded by the 3s stop timeout), with whatever chunks
+ *    arrived — a stuck recorder must not strand the hook in
+ *    "transcribing" forever;
  *  - transcribe(): transcript passthrough, and every endpoint error
  *    mapped to the right reason (key-missing / server-old /
  *    server-busy / bad-audio / sign-in / offline / timeout / error);
@@ -236,6 +240,47 @@ await check("stop with no chunks is no-speech", async () => {
   assert.deepEqual(await service.start(), { ok: true });
   const result = await service.stop();
   assert.deepEqual(result, { ok: false, reason: "no-speech" });
+});
+
+// ---- round 11: stop() is bounded when onstop never fires ----
+
+await check("stop returns within the timeout when onstop never fires", async () => {
+  // A stuck recorder: stop() emits a chunk but never calls onstop.
+  // Before round 11 the await never settled and the hook stayed in
+  // "transcribing" forever; now stop() returns after ~3s with the
+  // recorded audio, so the transcribe can proceed.
+  const StuckRecorder = class {
+    constructor(stream, options) {
+      this.stream = stream;
+      this.mimeType = options?.mimeType ?? "audio/webm";
+      this.state = "inactive";
+      this.ondataavailable = null;
+      this.onstop = null;
+    }
+    start() {
+      this.state = "recording";
+    }
+    stop() {
+      this.state = "inactive";
+      this.ondataavailable?.({
+        data: new Blob(["audio-bytes"], { type: this.mimeType }),
+      });
+      // onstop is never called — the WebView is stuck.
+    }
+  };
+  const service = createServerTranscription(
+    makeDeps({ MediaRecorderClass: StuckRecorder }),
+  );
+  assert.deepEqual(await service.start(), { ok: true });
+  const startedAt = Date.now();
+  const result = await service.stop();
+  const elapsedMs = Date.now() - startedAt;
+  assert.equal(result.ok, true);
+  assert.ok(result.blob.size > 0);
+  assert.ok(
+    elapsedMs >= 2500 && elapsedMs < 6000,
+    `stop() took ${elapsedMs}ms (expected ~3000ms timeout)`,
+  );
 });
 
 await check("release stops the recorder and the stream", async () => {

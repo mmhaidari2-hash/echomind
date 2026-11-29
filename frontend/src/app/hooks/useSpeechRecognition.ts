@@ -31,6 +31,12 @@ export const SPEECH_LANG: Record<Locale, "fa-IR" | "en-GB"> = {
 const STARTED_GATE_MS = 4000;
 /** Backstop for a start that never resolves and never calls back. */
 const START_WATCHDOG_MS = 8000;
+/** Round 11 — a live session that hears nothing at all (zero
+    partials) for this long is not "listening", it is dead or deaf:
+    end it visibly as no-speech instead of recording silence until
+    the user gives up. The recognizer's own speech timeout is in
+    the same range, so this only fires when even that never arrives. */
+const NO_RESULTS_MS = 6000;
 
 type SpeechRecognitionLike = {
   lang: string;
@@ -195,6 +201,13 @@ export function useSpeechRecognition({
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [error, setError] = useState<SpeechErrorCode | null>(null);
+  /** Live mirror of `error` — the stop() harvest runs 700 ms after
+      the stop, outside the render that set the error, so it reads
+      the ref instead of a stale closure. */
+  const errorRef = useRef<SpeechErrorCode | null>(null);
+  useEffect(() => {
+    errorRef.current = error;
+  }, [error]);
 
   /** Live mirror of `listening` for the start watchdog. */
   const listeningRef = useRef(false);
@@ -204,6 +217,9 @@ export function useSpeechRecognition({
   /** The "started" gate (see `runNativeStart`): a native start that
       resolves but never fires `listeningState: "started"` is a stall. */
   const startedGateRef = useRef(0);
+  /** The "no results" watchdog (see `runNativeStart`, round 11): a
+      live session with zero partials for NO_RESULTS_MS. */
+  const noResultsWatchdogRef = useRef(0);
 
   const clearStartWatchdog = useCallback(() => {
     if (startWatchdogRef.current) {
@@ -216,6 +232,13 @@ export function useSpeechRecognition({
     if (startedGateRef.current) {
       window.clearTimeout(startedGateRef.current);
       startedGateRef.current = 0;
+    }
+  }, []);
+
+  const clearNoResultsWatchdog = useCallback(() => {
+    if (noResultsWatchdogRef.current) {
+      window.clearTimeout(noResultsWatchdogRef.current);
+      noResultsWatchdogRef.current = 0;
     }
   }, []);
 
@@ -332,6 +355,7 @@ export function useSpeechRecognition({
     serverModeRef.current = false;
     clearStartWatchdog();
     clearStartedGate();
+    clearNoResultsWatchdog();
     clearHarvest();
     getServerTranscription(transcribeAudio).release();
     void nativeRef.current?.release().catch(() => undefined);
@@ -352,7 +376,7 @@ export function useSpeechRecognition({
         /* already stopped */
       }
     }
-  }, [clearStartWatchdog, clearStartedGate, clearHarvest]);
+  }, [clearStartWatchdog, clearStartedGate, clearNoResultsWatchdog, clearHarvest]);
 
   /** Name the cause of a stalled start from the service probe. */
   const stallError = useCallback((): SpeechErrorCode => {
@@ -575,6 +599,31 @@ export function useSpeechRecognition({
         clearStartWatchdog();
         clearStartedGate();
         setError(null);
+        // Round 11 — the "no results" watchdog: a live session that
+        // hears nothing at all (zero partials) for NO_RESULTS_MS is
+        // dead or deaf. Any partial clears it; if it fires, the
+        // session ends visibly as no-speech instead of recording
+        // silence. The guard re-checks for text: a partial that
+        // landed in the same tick as the timer must win.
+        clearNoResultsWatchdog();
+        noResultsWatchdogRef.current = window.setTimeout(() => {
+          noResultsWatchdogRef.current = 0;
+          if (generationRef.current !== gen) return;
+          if (!shouldListenRef.current || !listeningRef.current) return;
+          if (
+            lastPartialRef.current.trim() ||
+            finalsRef.current.trim()
+          ) {
+            return;
+          }
+          shouldListenRef.current = false;
+          setListening(false);
+          setStarting(false);
+          clearStartWatchdog();
+          clearStartedGate();
+          void native.stop().catch(() => undefined);
+          setError("no-speech");
+        }, NO_RESULTS_MS);
       },
       // Like the web onresult, partials commit unconditionally: the
       // final text of an utterance arrives here too, and must survive
@@ -583,6 +632,9 @@ export function useSpeechRecognition({
       // session cannot pollute the next one.
       onPartial: (text) => {
         if (generationRef.current !== gen) return;
+        // The session heard something: the no-results watchdog is
+        // done for this session (round 11).
+        clearNoResultsWatchdog();
         lastPartialRef.current = text;
         setInterimTranscript(text);
         // The late final (onResults) arrives as a partial AFTER the
@@ -598,6 +650,7 @@ export function useSpeechRecognition({
       },
       onFinal: (text) => {
         if (generationRef.current !== gen) return;
+        clearNoResultsWatchdog();
         if (committedRef.current) {
           lastPartialRef.current = "";
           return;
@@ -616,6 +669,7 @@ export function useSpeechRecognition({
       },
       onStopped: (hadText) => {
         clearStartedGate();
+        clearNoResultsWatchdog();
         if (generationRef.current !== gen) return;
         if (!shouldListenRef.current) return;
         // The plugin reports errors only as a plain stop, so a session
@@ -650,6 +704,48 @@ export function useSpeechRecognition({
           setListening(false);
           setError(result.code === "unsupported" ? "unknown" : result.code);
         });
+      },
+      // Round 11 — the mid-session error channel (F1). The patched
+      // plugin emits "recognitionError" when the recognizer dies
+      // after starting; unpatched, onError simply never fires and
+      // nothing here changes. Before this fix the death was total
+      // silence: onError only rejected the already-resolved start
+      // call, the hook had no error path after onStarted, and the
+      // session ended with no notice, no transcript, no fallback.
+      onError: (code) => {
+        if (generationRef.current !== gen) return;
+        // The user already stopped (or the session already ended):
+        // the stop won, and the harvest owns the outcome.
+        if (!shouldListenRef.current) return;
+        // The server session already owns this attempt: a native
+        // error arriving now is stale (the native service was
+        // released when the server took over).
+        if (serverModeRef.current) return;
+        clearNoResultsWatchdog();
+        // Name the failure first, then try the server recorder —
+        // the same fallback the start-failure paths use — so the
+        // user can keep talking instead of staring at silence.
+        setError(code);
+        void (async () => {
+          if (await tryServerSession(gen)) {
+            // Recovered on the server: the dead native session is
+            // released (tryServerSession cleared the error — the
+            // notice reads "recording" again, not a failure).
+            void native.release().catch(() => undefined);
+            if (nativeRef.current === native) nativeRef.current = null;
+            return;
+          }
+          if (generationRef.current !== gen) return;
+          // The server could not start either: end the session with
+          // the named cause — the native code, unless the server
+          // attempt already named a more precise one (e.g. the
+          // microphone permission, which it sets itself above).
+          shouldListenRef.current = false;
+          setListening(false);
+          setStarting(false);
+          void native.release().catch(() => undefined);
+          if (nativeRef.current === native) nativeRef.current = null;
+        })();
       },
     };
     const result = await native.start(langRef.current, callbacks);
@@ -726,7 +822,7 @@ export function useSpeechRecognition({
     shouldListenRef.current = false;
     setListening(false);
     setError(result.code);
-  }, [startWeb, clearStartWatchdog, clearStartedGate, stallError, tryServerSession]);
+  }, [startWeb, clearStartWatchdog, clearStartedGate, clearNoResultsWatchdog, stallError, tryServerSession]);
 
   /** Native start. The hang watchdog lives in `start()` (one
       watchdog for both paths) — a native start that never resolves
@@ -758,6 +854,7 @@ export function useSpeechRecognition({
     lastCommittedChunkRef.current = "";
     committedRef.current = false;
     clearHarvest();
+    clearNoResultsWatchdog();
     setTranscript("");
     setInterimTranscript("");
     setError(null);
@@ -794,7 +891,7 @@ export function useSpeechRecognition({
       return;
     }
     startWeb();
-  }, [startNative, startWeb, clearStartWatchdog, stallError, clearHarvest, tryServerSession]);
+  }, [startNative, startWeb, clearStartWatchdog, stallError, clearHarvest, clearNoResultsWatchdog, tryServerSession]);
 
   const stop = useCallback(() => {
     generationRef.current += 1;
@@ -804,6 +901,7 @@ export function useSpeechRecognition({
     setStarting(false);
     clearStartWatchdog();
     clearStartedGate();
+    clearNoResultsWatchdog();
     // Round 9 — server session: stop the recorder, transcribe the
     // audio, and hand the finished utterance to the consumer exactly
     // like the native harvest below does. The transcript auto-sends
@@ -818,37 +916,42 @@ export function useSpeechRecognition({
       setTranscribing(true);
       transcribingRef.current = true;
       void (async () => {
-        const recorded = await server.stop();
-        if (!recorded.ok) {
+        // Round 11 (F5) — transcribing must ALWAYS clear, even if
+        // the recorder or the transcribe call throws: start()
+        // ignores every press while transcribingRef is true, so a
+        // stuck flag bricks the mic until reload.
+        try {
+          const recorded = await server.stop();
+          if (!recorded.ok) {
+            setError(
+              recorded.reason === "no-speech"
+                ? "no-speech"
+                : recorded.reason === "not-allowed"
+                  ? "not-allowed"
+                  : recorded.reason === "no-mic"
+                    ? "audio-capture"
+                    : "unknown",
+            );
+            return;
+          }
+          const outcome = await server.transcribe(
+            recorded.blob,
+            langRef.current === "fa-IR" ? "fa" : "en",
+          );
+          if (!outcome.ok) {
+            setError(serverTranscribeError(outcome.reason));
+            return;
+          }
+          const text = outcome.transcript.trim();
+          if (!text) {
+            setError("no-speech");
+            return;
+          }
+          onSessionEndRef.current?.(text);
+        } finally {
           setTranscribing(false);
           transcribingRef.current = false;
-          setError(
-            recorded.reason === "no-speech"
-              ? "no-speech"
-              : recorded.reason === "not-allowed"
-                ? "not-allowed"
-                : recorded.reason === "no-mic"
-                  ? "audio-capture"
-                  : "unknown",
-          );
-          return;
         }
-        const outcome = await server.transcribe(
-          recorded.blob,
-          langRef.current === "fa-IR" ? "fa" : "en",
-        );
-        setTranscribing(false);
-        transcribingRef.current = false;
-        if (!outcome.ok) {
-          setError(serverTranscribeError(outcome.reason));
-          return;
-        }
-        const text = outcome.transcript.trim();
-        if (!text) {
-          setError("no-speech");
-          return;
-        }
-        onSessionEndRef.current?.(text);
       })();
       return;
     }
@@ -887,9 +990,18 @@ export function useSpeechRecognition({
         lastPartialRef.current = "";
       }
       const text = finalsRef.current.trim();
-      if (text) onSessionEndRef.current?.(text);
+      if (text) {
+        onSessionEndRef.current?.(text);
+        return;
+      }
+      // Round 11 (F2) — a stop with an empty transcript and no
+      // error set is silence, and silence is the bug: say so
+      // ("no speech detected") instead of ending with nothing. An
+      // error already set (e.g. the mid-session error above) wins —
+      // it names the real cause.
+      if (!errorRef.current) setError("no-speech");
     }, FINAL_HARVEST_MS);
-  }, [clearStartWatchdog, clearStartedGate, commitPendingText, clearHarvest, serverTranscribeError]);
+  }, [clearStartWatchdog, clearStartedGate, clearNoResultsWatchdog, commitPendingText, clearHarvest, serverTranscribeError]);
 
   const toggle = useCallback(() => {
     if (shouldListenRef.current || listening) stop();

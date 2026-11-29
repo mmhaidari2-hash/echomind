@@ -1,0 +1,22 @@
+diff --git a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
+index a99ea69..ef625f9 100644
+--- a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
++++ b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
+@@ -283,6 +283,17 @@ public class SpeechRecognition extends Plugin implements Constants {
+             SpeechRecognition.this.stopListening();
+             String errorMssg = getErrorText(error);
+ 
++            // EchoMind round 11: the start PluginCall was already
++            // resolved (partialResults), so the reject below is
++            // dropped and JS never hears about a recognizer that
++            // dies mid-session — the session ends in total silence.
++            // Notify the error explicitly so the JS hook can name
++            // the cause and fall back to the server recorder.
++            JSObject ret = new JSObject();
++            ret.put("error", errorMssg);
++            ret.put("code", error);
++            SpeechRecognition.this.notifyListeners("recognitionError", ret);
++
+             if (this.call != null) {
+                 call.reject(errorMssg);
+             }

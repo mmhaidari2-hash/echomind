@@ -12,6 +12,8 @@
  *   lower-casing, Persian normalisation and stripping a leading
  *   "please" / «لطفا» and trailing punctuation);
  * - English: `open|launch [the] <name> [app]`, `go to <name>`;
+ * - Persian-script "open": `اوپن <name>` (round 11 — the user says
+ *   the English verb with Persian letters);
  * - Persian: `<name> رو|را باز کن`, `باز کن <name>`, `<name> باز کن`,
  *   with an optional leading «اپ»;
  * - a name is matched EXACTLY (whole-word) against the table below.
@@ -111,15 +113,19 @@ export type OpenAppCommand =
   | { kind: "open"; appId: OpenAppId }
   | { kind: "unknown"; name: string };
 
-/** Exact names per app, in the language the user speaks. */
+/** Exact names per app, in the language the user speaks.
+    Round 11: Persian-script transliterations of the English names
+    too — a user speaking Persian often says the English name with
+    Persian letters ("اوپن اینستاگرام" is "open Instagram"), and the
+    "google …" names in Persian script ("گوگل درایو"). */
 const NAMES: Array<{ appId: OpenAppId; names: string[] }> = [
   { appId: "instagram", names: ["instagram", "insta", "اینستاگرام", "اینستا"] },
   { appId: "youtube", names: ["youtube", "یوتیوب"] },
   { appId: "gmail", names: ["gmail", "جیمیل"] },
-  { appId: "drive", names: ["drive", "google drive", "درایو"] },
-  { appId: "docs", names: ["docs", "google docs", "داکس"] },
-  { appId: "sheets", names: ["sheets", "google sheets", "شیت"] },
-  { appId: "calendar", names: ["calendar", "google calendar", "تقویم", "کالندر"] },
+  { appId: "drive", names: ["drive", "google drive", "درایو", "گوگل درایو"] },
+  { appId: "docs", names: ["docs", "google docs", "داکس", "گوگل داکس"] },
+  { appId: "sheets", names: ["sheets", "google sheets", "شیت", "گوگل شیت"] },
+  { appId: "calendar", names: ["calendar", "google calendar", "تقویم", "کالندر", "گوگل کالندر"] },
   { appId: "bank", names: ["bank", "بانک"] },
 ];
 
@@ -160,6 +166,10 @@ function extractName(normalized: string): string | null {
   if (en) return en[1].trim();
   const goTo = normalized.match(/^go to\s+(.+)$/);
   if (goTo) return goTo[1].trim();
+  // Persian-script "open": اوپن <name> — the user says the English
+  // verb with Persian letters (round 11: "اوپن اینستاگرام" was null).
+  const faOpen = normalized.match(/^اوپن\s+(.+?)(?:\s+اپ)?$/);
+  if (faOpen) return faOpen[1].trim();
   // Persian: <name> رو|را باز کن  /  باز کن <name>  /  <name> باز کن
   const faPost = normalized.match(/^(.+?)\s+(?:رو|را)\s+باز کن$/);
   if (faPost) return faPost[1].trim();

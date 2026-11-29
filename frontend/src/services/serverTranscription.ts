@@ -97,6 +97,9 @@ const MIME_CANDIDATES = [
   "audio/ogg;codecs=opus",
 ];
 
+/** Round 11 — bound for the recorder's onstop (see stop()). */
+const SERVER_STOP_TIMEOUT_MS = 3000;
+
 export function pickRecorderMimeType(
   isTypeSupported: (mimeType: string) => boolean,
 ): string {
@@ -216,7 +219,15 @@ export function createServerTranscription(deps: ServerTranscriptionDeps) {
       stopTracks();
       return { ok: false, reason: "error" };
     }
-    await stopped;
+    // Round 11 — the onstop promise used to be unbounded: a
+    // recorder that never fires onstop (a stuck WebView) stranded
+    // the hook in "transcribing" forever, and start() ignores every
+    // press while transcribing. Bound it: on timeout proceed with
+    // whatever chunks arrived (possibly none -> no-speech below).
+    const stopTimeout = new Promise<void>((resolve) => {
+      setTimeout(resolve, SERVER_STOP_TIMEOUT_MS);
+    });
+    await Promise.race([stopped, stopTimeout]);
     stopTracks();
     recorder = null;
     const blob = new Blob(chunks, { type: mimeType || "audio/webm" });

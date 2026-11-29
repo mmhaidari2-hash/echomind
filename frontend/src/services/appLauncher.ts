@@ -42,6 +42,37 @@ export type AppLauncherDeps = {
   openUrl: (url: string) => Promise<{ completed: boolean }>;
 };
 
+/** Round 11 — a hung plugin call used to strand a send forever
+    (sending=true, no reply, no error): the native intent can hang
+    without ever settling. Each plugin call gets its own bound, and
+    a timeout is an "error" like any other plugin failure. */
+const LAUNCHER_TIMEOUT_MS = 5000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("app-launcher-timeout")),
+      ms,
+    );
+  });
+  // Handlers on the original promise so a late settle/reject after
+  // the timeout never becomes an unhandled rejection.
+  return Promise.race([
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        return value;
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        throw error;
+      },
+    ),
+    timeout,
+  ]);
+}
+
 export type OpenAppResult =
   | { ok: true; appId: OpenAppId }
   | {
@@ -59,13 +90,15 @@ export function createAppLauncher(deps: AppLauncherDeps) {
   ): Promise<"opened" | "not-installed" | "error"> {
     let installed: boolean;
     try {
-      installed = (await deps.canOpenUrl(url)).value;
+      installed = (
+        await withTimeout(deps.canOpenUrl(url), LAUNCHER_TIMEOUT_MS)
+      ).value;
     } catch {
       return "error";
     }
     if (!installed) return "not-installed";
     try {
-      const opened = await deps.openUrl(url);
+      const opened = await withTimeout(deps.openUrl(url), LAUNCHER_TIMEOUT_MS);
       return opened.completed ? "opened" : "error";
     } catch {
       return "error";

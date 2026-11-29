@@ -99,6 +99,16 @@ export type NativeSpeechPlugin = {
     (event: "listeningState", cb: (data: { status: "started" | "stopped" }) => void): Promise<{
       remove: () => Promise<void>;
     }>;
+    /**
+     * Round 11 — the patched plugin emits this when the recognizer
+     * dies mid-session (onError). Unpatched, onError only rejects
+     * the already-resolved start call, so JS never hears about it.
+     * `error` is the plugin's own message (see getErrorText);
+     * `code` is the SpeechRecognizer error constant.
+     */
+    (event: "recognitionError", cb: (data: { error: string; code: number }) => void): Promise<{
+      remove: () => Promise<void>;
+    }>;
   };
 };
 
@@ -111,6 +121,13 @@ export type NativeSpeechCallbacks = {
   onFinal: (text: string) => void;
   /** The session ended (utterance done, or an error ended it). */
   onStopped: (hadText: boolean) => void;
+  /**
+   * Round 11 — the recognizer died mid-session (the patched
+   * plugin's "recognitionError" event). Fires after onStarted, so
+   * the session was live: the hook must name the failure and try
+   * the server recorder instead of going silent.
+   */
+  onError: (code: SpeechErrorCode) => void;
 };
 
 export type NativeSpeechStartResult =
@@ -340,6 +357,13 @@ export function createNativeSpeech(deps: NativeSpeechDeps) {
             lastText = "";
             sessionHadText = false;
             callbacks.onStopped(hadText);
+          }),
+          // Round 11 — the mid-session error channel. The plugin
+          // only emits this when patched (see patches/); on an
+          // unpatched plugin this listener simply never fires and
+          // behaviour is unchanged.
+          await native.addListener("recognitionError", ({ error }) => {
+            callbacks.onError(mapStartError(error ?? ""));
           }),
         );
       } catch {

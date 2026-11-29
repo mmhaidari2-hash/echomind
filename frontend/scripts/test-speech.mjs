@@ -26,6 +26,9 @@
  *    must settle instead of hanging on it (awaiting a proxy hangs
  *    forever; that was the root cause of the mic failing in rounds
  *    3–8 — see ensurePlugin in speech.ts).
+ *  - round 11: the patched plugin's "recognitionError" event (the
+ *    mid-session error channel) reaches onError with the mapped
+ *    code; the listener is registered exactly once.
  *
  * Usage (from the frontend verification copy):
  *   node scripts/test-speech.mjs
@@ -68,7 +71,7 @@ if (compiled.status !== 0) {
 const { createNativeSpeech, mergeLateFinal } = await import(join(outDir, "speech.js"));
 
 function stubPlugin(overrides = {}) {
-  const listeners = { partialResults: [], listeningState: [] };
+  const listeners = { partialResults: [], listeningState: [], recognitionError: [] };
   const calls = { start: [], stop: 0, removed: 0, available: 0 };
   const state = {
     permission: "granted",
@@ -120,11 +123,15 @@ function stubPlugin(overrides = {}) {
     fireState: (status) => {
       for (const cb of listeners.listeningState) cb({ status });
     },
+    // Round 11 — the patched plugin's mid-session error event.
+    fireError: (error, code = 0) => {
+      for (const cb of listeners.recognitionError) cb({ error, code });
+    },
   };
 }
 
 function callbacks() {
-  const seen = { started: 0, partials: [], finals: [], stopped: [] };
+  const seen = { started: 0, partials: [], finals: [], stopped: [], errors: [] };
   return {
     seen,
     cbs: {
@@ -139,6 +146,9 @@ function callbacks() {
       },
       onStopped: (hadText) => {
         seen.stopped.push(hadText);
+      },
+      onError: (code) => {
+        seen.errors.push(code);
       },
     },
   };
@@ -258,11 +268,12 @@ try {
     await speech.start("fa-IR", cbs);
     assert.equal(stub.listeners.partialResults.length, 1);
     assert.equal(stub.listeners.listeningState.length, 1);
+    assert.equal(stub.listeners.recognitionError.length, 1);
     assert.equal(stub.calls.start.length, 2);
     await speech.stop();
     assert.equal(stub.calls.stop, 1);
     await speech.release();
-    assert.equal(stub.calls.removed, 2);
+    assert.equal(stub.calls.removed, 3);
   }
 
   // --- probe: service present, languages reported, cached ---------------------
@@ -350,7 +361,7 @@ try {
     await speech.start("fa-IR", cbs);
     await speech.release();
     assert.equal(stub.calls.stop, 1);
-    assert.equal(stub.calls.removed, 2);
+    assert.equal(stub.calls.removed, 3);
   }
 
   // --- round 7: takeLastText() harvests the late final -------------------------
@@ -404,6 +415,57 @@ try {
     assert.equal(mergeLateFinal("", "", "سلام"), "سلام");
     // The late text is already the tail: unchanged.
     assert.equal(mergeLateFinal("سلام دنیا", "", "دنیا"), "سلام دنیا");
+  }
+
+  // --- round 11: mid-session error channel ("recognitionError") --------
+  // ROOT CAUSE of the round-10 phone failures: the native recognizer
+  // dies mid-session and the plugin's onError only rejects the
+  // already-resolved start call — JS never hears about it, so the
+  // session ends in total silence. The patched plugin notifies
+  // "recognitionError"; the service must forward it to onError with
+  // the mapped code, and register the listener exactly once.
+  {
+    const stub = stubPlugin();
+    const speech = createNativeSpeech({
+      loadPlugin: async () => ({ plugin: stub.plugin }),
+    });
+    const { seen, cbs } = callbacks();
+    await speech.start("fa-IR", cbs);
+    assert.equal(stub.listeners.recognitionError.length, 1);
+    stub.fireState("started");
+    assert.equal(seen.started, 1);
+    // The recognizer dies mid-session: the error reaches the hook.
+    stub.fireError("Network error", 2);
+    assert.deepEqual(seen.errors, ["network"]);
+    // A second, unrelated death maps independently.
+    stub.fireError("No match", 7);
+    assert.deepEqual(seen.errors, ["network", "no-speech"]);
+  }
+
+  // --- round 11: error message -> code mapping ---------------------------
+  {
+    const cases = [
+      ["Network timeout", "network"],
+      ["Audio recording error", "audio-capture"],
+      ["Insufficient permissions", "not-allowed"],
+      ["No speech input", "no-speech"],
+      ["RecognitionService busy", "unknown"],
+      ["Client side error", "unknown"],
+      ["error from server", "unknown"],
+      ["Didn't understand, please try again.", "unknown"],
+    ];
+    for (const [message, code] of cases) {
+      const stub = stubPlugin();
+      const speech = createNativeSpeech({
+        loadPlugin: async () => ({ plugin: stub.plugin }),
+      });
+      const { seen, cbs } = callbacks();
+      await speech.start("fa-IR", cbs);
+      stub.fireState("started");
+      stub.fireError(message, 0);
+      assert.deepEqual(seen.errors, [code], `error "${message}"`);
+      await speech.release();
+    }
   }
 
   // --- round 9: the plugin is a Capacitor proxy — awaiting it must not hang ---

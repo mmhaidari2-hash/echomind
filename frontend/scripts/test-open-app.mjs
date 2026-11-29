@@ -10,11 +10,16 @@
  *    «لطفا» forms, "open the X app", "go to X", unknown apps, and
  *    chat messages that must NOT match ("open the claim for my
  *    train", "open the drive to the airport");
+ *  - round 11: Persian-script "open" («اوپن اینستاگرام») and the
+ *    "google …" names in Persian script («گوگل درایو»);
  *  - launcher: not-native -> unavailable; bank -> unmapped (no
  *    plugin calls); installed -> opened with the right package;
  *    not installed -> not-installed and openUrl never called;
  *    installed but won't launch -> error; plugin throws -> error;
  *    package missing but scheme works -> opened via the scheme.
+ *  - round 11: a hung plugin call (canOpenUrl / openUrl never
+ *    settling) ends as "error" after the ~5s bound instead of
+ *    stranding the send forever;
  *
  * Usage (from the frontend verification copy):
  *   node scripts/test-open-app.mjs
@@ -122,6 +127,34 @@ for (const [text, appId] of faOpen) {
   });
 }
 
+// ---- parser: round 11 — Persian-script "open" (اوپن) ----
+const faOpenTransliterated = [
+  ["اوپن اینستاگرام", "instagram"],
+  ["اوپن اینستا", "instagram"],
+  ["اوپن یوتیوب", "youtube"],
+  ["اوپن جیمیل", "gmail"],
+  ["اوپن درایو", "drive"],
+  ["اوپن گوگل درایو", "drive"],
+  ["اوپن داکس", "docs"],
+  ["اوپن گوگل داکس", "docs"],
+  ["اوپن شیت", "sheets"],
+  ["اوپن تقویم", "calendar"],
+  ["اوپن گوگل کالندر", "calendar"],
+  ["اوپن بانک", "bank"],
+  ["گوگل درایو رو باز کن", "drive"],
+  ["گوگل داکس رو باز کن", "docs"],
+  ["گوگل شیت رو باز کن", "sheets"],
+  ["گوگل کالندر رو باز کن", "calendar"],
+];
+for (const [text, appId] of faOpenTransliterated) {
+  await check(`FA transliterated "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
 // ---- parser: unknown apps ----
 await check('EN "open foo" -> unknown "foo"', () => {
   assert.deepEqual(parseOpenAppCommand("open foo"), {
@@ -154,6 +187,8 @@ for (const text of notCommands) {
 }
 
 // ---- launcher service (stub plugin deps) ----
+// A map value of "hang" makes that call never settle (a stuck
+// plugin) — the round-11 timeout must still end it as "error".
 function stubDeps({ native = true, canOpen = {}, open = {} } = {}) {
   const calls = [];
   return {
@@ -163,11 +198,13 @@ function stubDeps({ native = true, canOpen = {}, open = {} } = {}) {
       canOpenUrl: async (url) => {
         calls.push(["canOpenUrl", url]);
         if (canOpen[url] instanceof Error) throw canOpen[url];
+        if (canOpen[url] === "hang") return new Promise(() => {});
         return { value: canOpen[url] ?? false };
       },
       openUrl: async (url) => {
         calls.push(["openUrl", url]);
         if (open[url] instanceof Error) throw open[url];
+        if (open[url] === "hang") return new Promise(() => {});
         return { completed: open[url] ?? false };
       },
     },
@@ -269,6 +306,43 @@ await check("package missing but scheme works -> opened via scheme", async () =>
     ["canOpenUrl", "instagram://"],
     ["openUrl", "instagram://"],
   ]);
+});
+
+await check("hung canOpenUrl -> error after the timeout (not forever)", async () => {
+  const { deps } = stubDeps({
+    canOpen: { "com.instagram.android": "hang" },
+  });
+  const service = createAppLauncher(deps);
+  const startedAt = Date.now();
+  assert.deepEqual(await service.openApp("instagram"), {
+    ok: false,
+    appId: "instagram",
+    reason: "error",
+  });
+  const elapsedMs = Date.now() - startedAt;
+  assert.ok(
+    elapsedMs >= 4500 && elapsedMs < 12000,
+    `openApp took ${elapsedMs}ms (expected ~5000ms timeout)`,
+  );
+});
+
+await check("hung openUrl -> error after the timeout (not forever)", async () => {
+  const { deps } = stubDeps({
+    canOpen: { "com.instagram.android": true },
+    open: { "com.instagram.android": "hang" },
+  });
+  const service = createAppLauncher(deps);
+  const startedAt = Date.now();
+  assert.deepEqual(await service.openApp("instagram"), {
+    ok: false,
+    appId: "instagram",
+    reason: "error",
+  });
+  const elapsedMs = Date.now() - startedAt;
+  assert.ok(
+    elapsedMs >= 4500 && elapsedMs < 12000,
+    `openApp took ${elapsedMs}ms (expected ~5000ms timeout)`,
+  );
 });
 
 rmSync(outDir, { recursive: true, force: true });
