@@ -1121,8 +1121,11 @@ export type TravelQuote = {
   estimated_arrival: string;
   pricing: { currency: string; total: number; transport: number; stay: number };
   summary: string;
+  // Honest-estimate disclaimer: prices and hotel names are illustrative
+  // examples, not live prices or availability. Nothing is ever booked.
+  estimate_note: string;
   confirm_token: string;
-  status: "quoted" | "confirmed";
+  status: "estimated";
   locale: ApiLocale;
 };
 

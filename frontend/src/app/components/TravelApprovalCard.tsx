@@ -1,16 +1,12 @@
 "use client";
 
-import { useState } from "react";
-
 import { travelText } from "../lib/travelCopy";
 import type { Locale } from "../lib/direction";
 import type { TravelQuote } from "@/services/api";
 
-type TravelApprovalCardProps = {
+type TravelEstimateCardProps = {
   locale: Locale;
   quote: TravelQuote;
-  onConfirm: () => Promise<void> | void;
-  confirmed?: boolean;
 };
 
 function money(amount: number, currency: string): string {
@@ -25,35 +21,19 @@ function money(amount: number, currency: string): string {
   }
 }
 
-export default function TravelApprovalCard({
-  locale,
-  quote,
-  onConfirm,
-  confirmed = false,
-}: TravelApprovalCardProps) {
+/**
+ * An ESTIMATE card, not a booking card. EchoMind has no travel provider
+ * connected, so there is no Confirm button: no trip can be booked from
+ * here, and the card says so plainly.
+ */
+export default function TravelApprovalCard({ locale, quote }: TravelEstimateCardProps) {
   const t = travelText(locale);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const locked = confirmed || quote.status === "confirmed";
-
-  const handleConfirm = async () => {
-    if (locked || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onConfirm();
-    } catch {
-      setError(t.failed);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <article className="relative w-full max-w-lg self-start rounded-[1.6rem] border border-gold/40 bg-white/[0.03] p-4 shadow-lift">
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gold/80">
-          {t.approval}
+          {t.estimate}
         </p>
         <span className="rounded-full border border-white/[0.09] px-2.5 py-1 text-[11px] text-ink-soft">
           {t.services[quote.service_type]}
@@ -96,25 +76,9 @@ export default function TravelApprovalCard({
         </div>
       </dl>
 
-      <button
-        type="button"
-        className="mt-4 flex min-h-12 w-full items-center justify-center rounded-2xl border border-gold/40 bg-gold/10 text-sm font-semibold text-gold transition enabled:hover:bg-gold/25 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60"
-        disabled={locked || busy}
-        aria-describedby="echomind-travel-secure"
-        onClick={() => {
-          void handleConfirm();
-        }}
-      >
-        {locked ? t.confirmed : busy ? t.confirming : t.confirm}
-      </button>
-      <p id="echomind-travel-secure" className="mt-2 text-center text-[11px] text-muted">
-        {t.secure}
+      <p className="mt-4 rounded-2xl border border-white/[0.09] bg-white/[0.05] px-3 py-2.5 text-xs leading-relaxed text-muted">
+        {quote.estimate_note}
       </p>
-      {error ? (
-        <p role="alert" className="mt-2 text-center text-xs text-red-300">
-          {error}
-        </p>
-      ) : null}
     </article>
   );
 }

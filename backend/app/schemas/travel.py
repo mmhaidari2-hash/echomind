@@ -38,6 +38,11 @@ class TravelQuote(BaseModel):
     estimated_arrival: str
     pricing: TravelPricing
     summary: str
+    # Honest-estimate disclaimer: prices and hotel names are illustrative
+    # examples, not live prices or availability. Nothing is ever booked.
+    estimate_note: str
     confirm_token: str
-    status: Literal["quoted", "confirmed"] = "quoted"
+    # A quote is only ever an estimate. There is no "confirmed" state:
+    # no travel provider is connected, so no trip can be booked.
+    status: Literal["estimated"] = "estimated"
     locale: str = "en"
