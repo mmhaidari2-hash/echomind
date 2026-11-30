@@ -155,7 +155,37 @@ for (const [text, appId] of faOpenTransliterated) {
   });
 }
 
+// ---- parser: fix 30 Nov 2026 — qualifiers + possessives ----
+// Mahdi typed «آخرین جیمیل‌مو باز کن» and the app said it does not
+// know that app. The qualifier («آخرین») and possessive («مو»)
+// around the real name must not hide it.
+const faQualified = [
+  ["آخرین جیمیل‌مو باز کن", "gmail"],
+  ["جیمیل‌مو باز کن", "gmail"],
+  ["باز کن جیمیل‌مو", "gmail"],
+  ["اوپن جیمیل‌مو", "gmail"],
+  ["آخرین اینستاگرام رو باز کن", "instagram"],
+  ["ایمیلم رو باز کن", "gmail"],
+  ["آخرین ایمیلم رو باز کن", "gmail"],
+  ["open my latest gmail", "gmail"],
+  ["open my email", "gmail"],
+];
+for (const [text, appId] of faQualified) {
+  await check(`qualified "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
 // ---- parser: unknown apps ----
+await check('FA "آخرین فایل رو باز کن" -> unknown "فایل"', () => {
+  assert.deepEqual(parseOpenAppCommand("آخرین فایل رو باز کن"), {
+    kind: "unknown",
+    name: "فایل",
+  });
+});
 await check('EN "open foo" -> unknown "foo"', () => {
   assert.deepEqual(parseOpenAppCommand("open foo"), {
     kind: "unknown",

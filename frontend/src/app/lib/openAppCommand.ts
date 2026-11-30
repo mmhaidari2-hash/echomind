@@ -29,6 +29,15 @@
  *   longer text is not an open command at all and falls through
  *   to chat.
  *
+ * Fix (30 Nov 2026 — Mahdi typed «آخرین جیمیل‌مو باز کن» and the
+ * app said it does not know that app): the name may carry
+ * qualifiers («آخرین»، "my latest") and a possessive («مو»/«م»,
+ * "my") around the real app name. Those words are stripped before
+ * the exact match, so «آخرین جیمیل‌مو» still opens Gmail — while
+ * "open the drive to the airport" still falls through to chat,
+ * because after stripping only "the" the remainder is not an
+ * exact app name. "ایمیل"/"email" is a Gmail alias.
+ *
  * No backend is involved: the live backend is stale and has no
  * Gemini key, so a command that needs the server would only fail.
  * The backend Persian intent layer (backend/app/services/persian.py,
@@ -121,7 +130,7 @@ export type OpenAppCommand =
 const NAMES: Array<{ appId: OpenAppId; names: string[] }> = [
   { appId: "instagram", names: ["instagram", "insta", "اینستاگرام", "اینستا"] },
   { appId: "youtube", names: ["youtube", "یوتیوب"] },
-  { appId: "gmail", names: ["gmail", "جیمیل"] },
+  { appId: "gmail", names: ["gmail", "email", "جیمیل", "ایمیل", "ایمیلم"] },
   { appId: "drive", names: ["drive", "google drive", "درایو", "گوگل درایو"] },
   { appId: "docs", names: ["docs", "google docs", "داکس", "گوگل داکس"] },
   { appId: "sheets", names: ["sheets", "google sheets", "شیت", "گوگل شیت"] },
@@ -133,7 +142,7 @@ function normalize(text: string): string {
   return text
     .replace(/[\u064A]/g, "ی") // Arabic Yeh -> Persian Yeh
     .replace(/[\u0643]/g, "ک") // Arabic Kaf -> Persian Kaf
-    .replace(/[\u200C\u200D]/g, " ") // ZWNJ / ZWJ -> space
+    .replace(/[\u200B\u200C\u200D\uFEFF]/g, " ") // zero-width chars -> space
     .toLowerCase()
     .replace(/[.!?؟،,;:]+$/g, "")
     .replace(/\s+/g, " ")
@@ -147,10 +156,55 @@ function stripPleasantries(text: string): string {
     .trim();
 }
 
+/** Words that only qualify the app ("my latest Gmail", «آخرین جیمیل‌مو»)
+    and never name one — stripped before the exact match, in both
+    languages. */
+const QUALIFIERS = new Set([
+  "آخرین", "اولین", "جدید", "جدیدترین", "این", "آن", "اون",
+  "مو", "م", "ام", "من",
+  "my", "latest", "newest", "new", "the", "this", "that",
+]);
+
+/** Strip leading/trailing qualifier words; keep at least one word. */
+function stripQualifiers(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  let start = 0;
+  let end = words.length;
+  while (start < end - 1 && QUALIFIERS.has(words[start])) start += 1;
+  while (end > start + 1 && QUALIFIERS.has(words[end - 1])) end -= 1;
+  return words.slice(start, end).join(" ");
+}
+
+/** A word with a Persian possessive ending («ایمیلم»، «اینستاگرامم»)
+    still names the app — strip the ending, but ONLY when the stem
+    is itself a known name. Without that guard, «اینستاگرام» would
+    lose its final «م» and become «اینستاگر». The stripped form is
+    only ever used to check against the known names below, so a
+    non-app word can never misfire into an open. */
+const KNOWN_NAMES = new Set(NAMES.flatMap((entry) => entry.names));
+function stripPossessive(word: string): string {
+  for (const ending of ["مو", "ام", "م"]) {
+    if (word.length > ending.length + 1 && word.endsWith(ending)) {
+      const stem = word.slice(0, -ending.length);
+      if (KNOWN_NAMES.has(stem)) return stem;
+    }
+  }
+  return word;
+}
+
+/** The name with qualifiers and possessives removed, for matching
+    and for display («آخرین جیمیل‌مو» reads as «جیمیل»). */
+function plainName(name: string): string {
+  return stripQualifiers(name.split(/\s+/).map(stripPossessive).join(" "));
+}
+
 function lookupName(name: string): OpenAppId | null {
   const cleaned = name.replace(/^اپ\s+/, "").trim();
-  for (const entry of NAMES) {
-    if (entry.names.includes(cleaned)) return entry.appId;
+  for (const candidate of [cleaned, plainName(cleaned)]) {
+    if (!candidate) continue;
+    for (const entry of NAMES) {
+      if (entry.names.includes(candidate)) return entry.appId;
+    }
   }
   // Bank is the only substring match: "my bank", «بانکم», "banking".
   if (/\bbank\b/.test(cleaned) || cleaned.includes("بانک")) return "bank";
@@ -195,6 +249,8 @@ export function parseOpenAppCommand(text: string): OpenAppCommand | null {
   if (appId) return { kind: "open", appId };
   // Unknown app — but only for a short name. Longer text is a chat
   // message that happens to start with "open", not a command.
-  if (name.split(/\s+/).length <= 2) return { kind: "unknown", name };
+  // Show the name without its qualifiers («آخرین فو» reads as «فو»).
+  const display = plainName(name);
+  if (display.split(/\s+/).length <= 2) return { kind: "unknown", name: display };
   return null;
 }
