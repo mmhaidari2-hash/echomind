@@ -67,7 +67,6 @@ import {
   sendChat,
   streamChat,
   quoteTravelIntent,
-  confirmTravelIntent,
   type ActionProposal,
   type AlertBundle,
   type TravelQuote,
@@ -1045,21 +1044,6 @@ export default function HomePage() {
                       key={message.id}
                       locale={locale}
                       quote={message.travelQuote}
-                      confirmed={message.travelQuote.status === "confirmed"}
-                      onConfirm={async () => {
-                        const next = await confirmTravelIntent({
-                          intent_id: message.travelQuote!.intent_id,
-                          confirm_token: message.travelQuote!.confirm_token,
-                          locale,
-                        });
-                        setMessages((prev) =>
-                          prev.map((item) =>
-                            item.id === message.id
-                              ? { ...item, travelQuote: next, text: next.summary }
-                              : item,
-                          ),
-                        );
-                      }}
                     />
                   );
                 }

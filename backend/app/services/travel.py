@@ -1,4 +1,10 @@
-"""Travel & Transport quotes with signed one-tap confirmation tokens."""
+"""Travel & Transport estimates (no booking).
+
+Quotes are illustrative estimates only: no live provider is connected and
+nothing is ever booked. The signed token only proves the estimate was
+issued by this backend; "confirming" re-states the estimate with a clear
+not-booked note.
+"""
 
 from __future__ import annotations
 
@@ -54,13 +60,38 @@ _SERVICE_RE = (
     (re.compile(r"train|rail|قطار", re.I), "train"),
 )
 
-_PRICES = {
+# Illustrative placeholder prices for an ESTIMATE only. No live travel
+# provider is connected and nothing is ever booked: these numbers are
+# examples, not live prices or availability.
+_ESTIMATE_PRICES = {
     "flight": (148.0, 4.5),
     "train": (42.0, 2.4),
     "hotel": (18.0, 0.0),
     "taxi": (28.0, 0.6),
     "bus": (19.0, 4.0),
     "unknown": (36.0, 2.0),
+}
+
+_ESTIMATE_NOTE = {
+    "en": (
+        "Estimate only — prices and hotel names are illustrative examples, "
+        "not live prices or availability. Nothing is booked by EchoMind."
+    ),
+    "fa": (
+        "فقط برآورد است — قیمت‌ها و نام هتل‌ها نمونه‌های تصویری‌اند، نه قیمت "
+        "زنده یا ظرفیت واقعی. اکومایند هیچ سفری رزرو نمی‌کند."
+    ),
+}
+
+_NOT_BOOKED_NOTE = {
+    "en": (
+        "Not booked — no travel provider is connected, so this trip was not "
+        "booked. This is only an estimate."
+    ),
+    "fa": (
+        "رزرو نشد — هیچ ارائه‌دهندهٔ سفری وصل نیست، پس این سفر رزرو نشد. "
+        "این فقط یک برآورد است."
+    ),
 }
 
 
@@ -145,7 +176,7 @@ def quote_travel(query: str, locale: str = "en") -> TravelQuote:
     service = _service(query)
     travel_date = _date(query)
     nights = 2 if service in {"hotel", "flight"} else 1
-    transport, hours = _PRICES.get(service, _PRICES["unknown"])
+    transport, hours = _ESTIMATE_PRICES.get(service, _ESTIMATE_PRICES["unknown"])
     stay = 96.0 * nights if service in {"hotel", "flight"} else 0.0
     arrival_dt = datetime.combine(travel_date, datetime.min.time()) + timedelta(hours=10 + hours)
     origin = "Manchester" if destination != "Manchester" else "London"
@@ -180,8 +211,9 @@ def quote_travel(query: str, locale: str = "en") -> TravelQuote:
         estimated_arrival=arrival_dt.strftime("%Y-%m-%d %H:%M"),
         pricing=pricing,
         summary=summary,
+        estimate_note=_ESTIMATE_NOTE["fa" if locale == "fa" else "en"],
         confirm_token=token,
-        status="quoted",
+        status="estimated",
         locale=locale,
     )
 
@@ -198,27 +230,32 @@ def _read_token(token: str) -> dict[str, object]:
 
 
 def confirm_travel(intent_id: str, token: str, locale: str = "en") -> TravelQuote:
+    """Re-state the estimate for a signed token.
+
+    There is no booking: no travel provider is connected, so a "confirm"
+    can never book a trip. The signed token is still verified (a bad or
+    expired token is rejected), and the answer is the same estimate again
+    with a clear not-booked note — never a "confirmed" trip.
+    """
     payload = _read_token(token)
     if payload.get("intent_id") != intent_id:
         raise ValueError("Confirmation token is invalid or expired")
     destination = str(payload.get("destination") or "London")
     total = float(payload.get("total") or 0)
     quoted = quote_travel(f"hotel {destination}", locale)
+    note = _NOT_BOOKED_NOTE["fa" if locale == "fa" else "en"]
     return quoted.model_copy(
         update={
             "intent_id": intent_id,
             "destination": destination,
-            "status": "confirmed",
+            "status": "estimated",
             "confirm_token": token,
             "pricing": TravelPricing(
                 total=total,
                 transport=quoted.pricing.transport,
                 stay=max(0.0, round(total - quoted.pricing.transport, 2)),
             ),
-            "summary": (
-                "سفر تأیید شد"
-                if locale == "fa"
-                else "Trip confirmed — EchoMind held the signed approval."
-            ),
+            "summary": note,
+            "estimate_note": _ESTIMATE_NOTE["fa" if locale == "fa" else "en"],
         }
     )
