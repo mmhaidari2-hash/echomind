@@ -82,7 +82,7 @@ export const copy = {
     openAppUnmapped:
       "Your bank doesn't have one app I can open — tell me which bank app you use and I'll open it.",
     openAppUnknown:
-      "I don't know an app called \"{app}\". I can open Instagram, YouTube, Gmail, Drive, Docs, Sheets or Calendar.",
+      "I don't know an app called \"{app}\". I can open Instagram, YouTube, Gmail, Yahoo Mail, Drive, Docs, Sheets or Calendar.",
     openAppError:
       "I couldn't open {app} — try opening it yourself and tell me what you see.",
     openAppUnavailable:
@@ -251,7 +251,7 @@ export const copy = {
     openAppUnmapped:
       "بانک یه اپ واحد نداره که بازش کنم — بگو اپ بانکت چیه تا بازش کنم.",
     openAppUnknown:
-      "اپی به اسم «{app}» نمی‌شناسم. اینستاگرام، یوتیوب، جیمیل، درایو، داکس، شیت یا تقویم رو می‌تونم باز کنم.",
+      "اپی به اسم «{app}» نمی‌شناسم. اینستاگرام، یوتیوب، جیمیل، یاهو میل، درایو، داکس، شیت یا تقویم رو می‌تونم باز کنم.",
     openAppError:
       "نتونستم «{app}» رو باز کنم — خودت بازش کن و بگو چی می‌بینی.",
     openAppUnavailable:

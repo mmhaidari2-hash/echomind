@@ -38,6 +38,15 @@
  * because after stripping only "the" the remainder is not an
  * exact app name. "ایمیل"/"email" is a Gmail alias.
  *
+ * Flexible keywords (30 Nov 2026 — Mahdi: "flexible باشه، باید
+ * کلمات کلیدی رو بشناسه"): people phrase it differently every
+ * time («یاهو وسطی رو باز کن»، «یاهو اینو باز کن»), so the
+ * qualifier list is deliberately broad — demonstratives, position
+ * words («وسطی»، "middle"), fillers («فلان»، "مثلا") — and Yahoo
+ * Mail is a mapped app (he has two Yahoo accounts; the app itself
+ * is one). The match is still exact AFTER stripping, so a chat
+ * message can never misfire into an open.
+ *
  * No backend is involved: the live backend is stale and has no
  * Gemini key, so a command that needs the server would only fail.
  * The backend Persian intent layer (backend/app/services/persian.py,
@@ -50,6 +59,7 @@ export type OpenAppId =
   | "instagram"
   | "youtube"
   | "gmail"
+  | "yahoo"
   | "drive"
   | "docs"
   | "sheets"
@@ -85,6 +95,12 @@ export const OPEN_APP_TARGETS: Record<OpenAppId, OpenAppTarget> = {
     pkg: "com.google.android.gm",
     scheme: "googlegmail://",
     label: { en: "Gmail", fa: "جیمیل" },
+  },
+  yahoo: {
+    id: "yahoo",
+    pkg: "com.yahoo.mobile.client.android.mail",
+    scheme: null,
+    label: { en: "Yahoo Mail", fa: "یاهو میل" },
   },
   drive: {
     id: "drive",
@@ -131,6 +147,7 @@ const NAMES: Array<{ appId: OpenAppId; names: string[] }> = [
   { appId: "instagram", names: ["instagram", "insta", "اینستاگرام", "اینستا"] },
   { appId: "youtube", names: ["youtube", "یوتیوب"] },
   { appId: "gmail", names: ["gmail", "email", "جیمیل", "ایمیل", "ایمیلم"] },
+  { appId: "yahoo", names: ["yahoo", "yahoo mail", "یاهو", "یاهو میل", "ایمیل یاهو"] },
   { appId: "drive", names: ["drive", "google drive", "درایو", "گوگل درایو"] },
   { appId: "docs", names: ["docs", "google docs", "داکس", "گوگل داکس"] },
   { appId: "sheets", names: ["sheets", "google sheets", "شیت", "گوگل شیت"] },
@@ -161,6 +178,9 @@ function stripPleasantries(text: string): string {
     languages. */
 const QUALIFIERS = new Set([
   "آخرین", "اولین", "جدید", "جدیدترین", "این", "آن", "اون",
+  "اینو", "اونو", "اینا", "اونا", "همین", "همون",
+  "وسطی", "وسط", "اولی", "دومی", "آخری", "بالایی", "پایینی",
+  "یه", "فلان", "مثلا", "دیگه", "هم",
   "مو", "م", "ام", "من",
   "my", "latest", "newest", "new", "the", "this", "that",
 ]);

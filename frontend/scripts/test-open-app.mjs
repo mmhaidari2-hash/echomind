@@ -179,6 +179,30 @@ for (const [text, appId] of faQualified) {
   });
 }
 
+// ---- parser: flexible keywords, 30 Nov 2026 — Yahoo + fillers ----
+// Mahdi: "flexible باشه، باید کلمات کلیدی رو بشناسه" — people phrase
+// it differently every time («یاهو وسطی رو باز کن»، «یاهو اینو باز کن»).
+const faFlexible = [
+  ["یاهو رو باز کن", "yahoo"],
+  ["یاهو وسطی رو باز کن", "yahoo"],
+  ["یاهو اینو باز کن", "yahoo"],
+  ["یاهو میل رو باز کن", "yahoo"],
+  ["اوپن یاهو", "yahoo"],
+  ["باز کن یاهو", "yahoo"],
+  ["یه جیمیل باز کن", "gmail"],
+  ["جیمیل آخرین رو باز کن", "gmail"],
+  ["اینستاگرام هم باز کن", "instagram"],
+  ["یوتیوب مثلا باز کن", "youtube"],
+];
+for (const [text, appId] of faFlexible) {
+  await check(`flexible "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
 // ---- parser: unknown apps ----
 await check('FA "آخرین فایل رو باز کن" -> unknown "فایل"', () => {
   assert.deepEqual(parseOpenAppCommand("آخرین فایل رو باز کن"), {
@@ -276,6 +300,35 @@ await check("installed instagram -> opened via package", async () => {
   assert.deepEqual(calls, [
     ["canOpenUrl", "com.instagram.android"],
     ["openUrl", "com.instagram.android"],
+  ]);
+});
+
+await check("installed yahoo -> opened via package", async () => {
+  const { calls, deps } = stubDeps({
+    canOpen: { "com.yahoo.mobile.client.android.mail": true },
+    open: { "com.yahoo.mobile.client.android.mail": true },
+  });
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("yahoo"), {
+    ok: true,
+    appId: "yahoo",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.yahoo.mobile.client.android.mail"],
+    ["openUrl", "com.yahoo.mobile.client.android.mail"],
+  ]);
+});
+
+await check("yahoo not installed -> not-installed", async () => {
+  const { calls, deps } = stubDeps();
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("yahoo"), {
+    ok: false,
+    appId: "yahoo",
+    reason: "not-installed",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.yahoo.mobile.client.android.mail"],
   ]);
 });
 
