@@ -723,7 +723,7 @@ export default function ChatInput({
           </ul>
         ) : null}
 
-        <div className="echomind-glass-bevel flex min-h-[3.5rem] items-center gap-0.5 rounded-full px-1.5 py-1.5 sm:gap-1 sm:px-2">
+        <div className="echomind-glass-bevel flex min-h-[3.5rem] items-center gap-0.5 rounded-full px-1.5 py-1.5 max-[380px]:px-1 sm:gap-1 sm:px-2">
           <div className="relative shrink-0" ref={attachMenuRef}>
             <button
               type="button"
@@ -731,9 +731,9 @@ export default function ChatInput({
               aria-expanded={attachOpen}
               disabled={disabled}
               onClick={() => setAttachOpen((open) => !open)}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-40 sm:h-11 sm:w-11"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-40 max-[380px]:h-7 max-[380px]:w-7 sm:h-11 sm:w-11"
             >
-              <IconPaperclip className="h-5 w-5" />
+              <IconPaperclip className="h-5 w-5 max-[380px]:h-4 max-[380px]:w-4" />
             </button>
             {attachOpen ? (
               <div
@@ -802,7 +802,12 @@ export default function ChatInput({
               width (96px) so typed text and the placeholder can never
               run up against — or look collided with — the buttons, in
               LTR and RTL alike (logical property mirrors). The
-              ≤380px placeholder shrink in globals.css stays. */}
+              ≤380px placeholder shrink in globals.css stays.
+              Round 10 follow-up: below 380px the attach/mic/send
+              buttons shrink (28/30/30px) and the pill loses 4px of
+              side padding, so the full placeholder fits at 360px:
+              328 − (8 + 28 + 30 + 30 + 6) − 96 = 130px visible,
+              vs ~125px needed. pe-24 is untouched. */}
           <textarea
             id="echomind-composer"
             ref={textareaRef}
@@ -812,7 +817,7 @@ export default function ChatInput({
             value={value}
             disabled={disabled}
             placeholder={t.placeholder}
-            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent pe-24 ps-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none sm:text-[16px] ${
+            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent pe-24 ps-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none max-[380px]:ps-0 sm:text-[16px] ${
               dir === "rtl" ? "font-fa" : ""
             }`}
             onChange={(event) => onChange(event.target.value)}
@@ -834,7 +839,7 @@ export default function ChatInput({
             onPointerLeave={endMicPress}
             onClick={onMicClick}
             onContextMenu={(event) => event.preventDefault()}
-            className={`relative flex h-10 w-10 shrink-0 touch-none select-none items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 sm:h-11 sm:w-11 ${
+            className={`relative flex h-10 w-10 shrink-0 touch-none select-none items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 max-[380px]:h-[30px] max-[380px]:w-[30px] sm:h-11 sm:w-11 ${
               micRecording
                 ? "echomind-medallion-recording"
                 : "echomind-medallion"
@@ -856,7 +861,7 @@ export default function ChatInput({
 
           <button
             type="button"
-            className="echomind-medallion-gold flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:cursor-not-allowed disabled:opacity-40 sm:h-11 sm:w-11"
+            className="echomind-medallion-gold flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:cursor-not-allowed disabled:opacity-40 max-[380px]:h-[30px] max-[380px]:w-[30px] sm:h-11 sm:w-11"
             aria-label={t.send}
             disabled={!canSend}
             onClick={submit}
