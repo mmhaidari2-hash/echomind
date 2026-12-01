@@ -2,11 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import ActionRail from "./components/ActionRail";
+import CascadingDeck from "./components/CascadingDeck";
 import CommandBrief from "./components/CommandBrief";
 import { AuroraBackground, GlassPill } from "./components/Glass";
-import DelegatedWork from "./components/DelegatedWork";
-import HomeHub from "./components/HomeHub";
 import type { ContextWorkflow } from "./components/ActiveContextBar";
 import AssistantReply from "./components/AssistantReply";
 import AuthStatus from "./components/AuthStatus";
@@ -800,6 +798,35 @@ export default function HomePage() {
     .join(" · ") || null;
   const documentLabel = activeDocument?.summary || activeDocument?.filename || null;
 
+  /* One suggestion-pick path for the composer chips AND the deck's
+     card 4 (Connected Context & Memory): a draft prefills the
+     composer, a pillar opens its wizard. */
+  const handleSuggestionPick = (item: { draft?: string; pillar?: PillarId }) => {
+    if (item.draft) setDraft(item.draft);
+    if (item.pillar === "delay_repay") {
+      setDelayPrefill({
+        origin: preferences.home_station,
+        destination: preferences.work_station,
+        operator: preferences.preferred_operator,
+      });
+      openDelayWizard();
+      return;
+    }
+    if (item.pillar === "consumer_rights") {
+      openRightsWizard();
+      return;
+    }
+    if (item.pillar === "overdraft_shield") {
+      openShieldWizard();
+    }
+  };
+  const suggestions = buildSuggestions(
+    locale,
+    preferences,
+    tagText.split(",").map((item) => item.trim()).filter(Boolean),
+    [...messages].reverse().find((item) => item.pillar)?.pillar,
+  );
+
   return (
     <div
       dir={shellDir}
@@ -820,58 +847,37 @@ export default function HomePage() {
 
       <main ref={mainRef} className="echomind-scroll px-4 pb-[calc(env(safe-area-inset-bottom,24px)+88px)] sm:px-6">
       <header className="echomind-glass-header echomind-sticky-header -mx-4 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:-mx-6 sm:px-4">
-        {/* Round 10: the header lives INSIDE the scroller as a
-            sticky glass bar, so feed cards glide underneath it
-            (cascading stacked-card scroll). -mx-4/-mx-6 cancel
-            <main>'s padding so it stays full-bleed. */}
-        {/* Mockup top bar, two rows on a 360px phone: the wordmark +
-            AI ASSISTANT badge and the status pills on row one, the
-            Context pill and sign-in on row two. One row cannot fit
-            all six controls at 360px without clipping. */}
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
-          <div className="flex w-full items-center justify-between gap-2">
-            {/* Round 10: the wordmark never truncates — `truncate`
-                clipped «EchoMind» to «Echo...» on wide device fonts.
-                The badge wraps to a second line below 380px instead
-                of squeezing the wordmark. */}
-            <div className="flex min-w-0 items-center gap-2 max-[380px]:flex-wrap">
-              <p className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-ink">
-                {t.appName}
-              </p>
-              {/* Round 10: localised via copy.tagline («دستیار» in
-                  FA). tracking/uppercase are LTR-only — letter
-                  spacing disconnects joined Persian letters. */}
-              <span className="echomind-chip-glass shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase text-gold ltr:tracking-[0.14em]">
-                {t.tagline}
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span
-                role="status"
-                aria-live="polite"
-                aria-label={online ? t.online : t.local}
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                  online ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" : "bg-gold"
-                }`}
-              />
-              <GlassPill
-                className="gap-1"
-                aria-label={t.langToggle}
-                onClick={() => setLocale((prev) => (prev === "en" ? "fa" : "en"))}
-              >
-                <span className={locale === "en" ? "text-gold" : "text-muted"}>
-                  EN
-                </span>
-                <span className="text-muted">/</span>
-                <span className={locale === "fa" ? "text-gold" : "text-muted"}>
-                  فا
-                </span>
-              </GlassPill>
-            </div>
+        {/* Cascading deck: one clean top bar. The wordmark never
+            truncates; the localised Assistant badge and the online
+            status dot ride with it on the start side; the Context
+            glass pill, the embossed Sign in button and the EN / فا
+            toggle sit on the end side. Paddings tighten below 420px
+            so the whole row fits at 360–420px — the roomy sizes only
+            return above 420px, where the row is wide enough for
+            them (measured with the real fonts; see the deck notes). */}
+        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 max-[420px]:gap-1">
+          <div className="flex min-w-0 shrink-0 items-center gap-1.5 max-[420px]:gap-1">
+            <p className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-ink max-[420px]:text-[15px]">
+              {t.appName}
+            </p>
+            {/* Localised via copy.tagline («دستیار» in FA).
+                tracking/uppercase are LTR-only — letter spacing
+                disconnects joined Persian letters. */}
+            <span className="echomind-chip-glass shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase text-gold ltr:tracking-[0.08em]">
+              {t.tagline}
+            </span>
+            <span
+              role="status"
+              aria-live="polite"
+              aria-label={online ? t.online : t.local}
+              className={`h-2 w-2 shrink-0 rounded-full ${
+                online ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" : "bg-gold"
+              }`}
+            />
           </div>
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="ms-auto flex shrink-0 items-center gap-1.5 max-[420px]:gap-1">
             <GlassPill
-              className="relative"
+              className="relative gap-1 px-2.5 max-[420px]:px-2 max-[420px]:text-[11px]"
               aria-label={t.contextOpen}
               aria-expanded={contextOpen}
               onClick={() => setContextOpen(true)}
@@ -882,37 +888,35 @@ export default function HomePage() {
               ) : null}
             </GlassPill>
             <AuthStatus locale={locale} />
+            <GlassPill
+              className="gap-1 px-2.5 max-[420px]:gap-0.5 max-[420px]:px-1.5 max-[420px]:text-[11px]"
+              aria-label={t.langToggle}
+              onClick={() => setLocale((prev) => (prev === "en" ? "fa" : "en"))}
+            >
+              <span className={locale === "en" ? "text-gold" : "text-muted"}>
+                EN
+              </span>
+              <span className="text-muted">/</span>
+              <span className={locale === "fa" ? "text-gold" : "text-muted"}>
+                فا
+              </span>
+            </GlassPill>
           </div>
         </div>
       </header>
         <div className="echomind-feed mx-auto flex w-full max-w-3xl flex-col gap-5 pt-3">
-          {/* First screen (mockup): the wordmark lives in the header
-              now, so the hero is the subtitle + the golden orb,
-              centred in the viewport with a clear gap below the top
-              bar — never pushed down or half-clipped behind the
-              composer. A deterministic 100dvh block (viewport −
-              header − composer), content centred, so there is no
-              dead black void above the orb and no black intermediate
-              state while scrolling. */}
-          <section
-            className="relative flex min-h-[calc(var(--app-height,100dvh)-13rem)] flex-col items-center justify-center gap-4 pt-2"
-            aria-label={t.greeting}
-          >
-            <p className="echomind-fade-up relative mx-auto max-w-xl text-center text-sm leading-6 text-muted">
-              {t.subtitle}
-            </p>
-            <HomeHub lang={locale} thinking={sending} executing={authorityBusy || pendingAction !== null} />
-          </section>
-
-          {/* Cards cascade below the orb like the Apple site: the
-              suggested next step, then what EchoMind is doing for
-              the owner, then the engines. */}
+          {/* Home is the cascading deck now (the orb is gone):
+              Today's brief first, then the four deck cards — Action
+              Radar, Quick Action Tools, Delegated Outcomes, Connected
+              Context & Memory. */}
           <CommandBrief locale={locale} onOpenPillar={(pillar) => openParsedPillar(pillar)} />
-          <DelegatedWork lang={locale} onDelegateDraft={handleDelegateDraft} />
-
-          <ActionRail
+          <CascadingDeck
             locale={locale}
-            active={workflow}
+            snapshot={lifeSnapshot}
+            onLifeChanged={async () => {
+              const next = await getLifeSnapshot();
+              setLifeSnapshot(next);
+            }}
             onDelay={() => {
               setDelayPrefill({
                 origin: preferences.home_station,
@@ -927,10 +931,9 @@ export default function HomePage() {
             }}
             onScan={openScan}
             onTravel={openTravel}
-            onRights={() => {
-              setRightsPrefill(null);
-              openRightsWizard();
-            }}
+            onDelegateDraft={handleDelegateDraft}
+            suggestions={suggestions}
+            onPickSuggestion={handleSuggestionPick}
           />
 
           {/* Zero-height anchor at the top of the wizard surfaces
@@ -1120,31 +1123,8 @@ export default function HomePage() {
         leading={
           <ContextualSuggestions
             locale={locale}
-            suggestions={buildSuggestions(
-              locale,
-              preferences,
-              tagText.split(",").map((item) => item.trim()).filter(Boolean),
-              [...messages].reverse().find((item) => item.pillar)?.pillar,
-            )}
-            onPick={(item) => {
-              if (item.draft) setDraft(item.draft);
-              if (item.pillar === "delay_repay") {
-                setDelayPrefill({
-                  origin: preferences.home_station,
-                  destination: preferences.work_station,
-                  operator: preferences.preferred_operator,
-                });
-                openDelayWizard();
-                return;
-              }
-              if (item.pillar === "consumer_rights") {
-                openRightsWizard();
-                return;
-              }
-              if (item.pillar === "overdraft_shield") {
-                openShieldWizard();
-              }
-            }}
+            suggestions={suggestions}
+            onPick={handleSuggestionPick}
           />
         }
       />

@@ -5,7 +5,7 @@
 html {
   --app-height: 100dvh;
   --app-top: 0px;
-  background-color: #090a0f;
+  background-color: #07090f;
   color: #f4f5f7;
   height: 100%;
   /* No smooth scrolling on the document: programmatic smooth scrolls
@@ -27,7 +27,7 @@ body {
   position: fixed;
   inset: 0;
   margin: 0;
-  background-color: #090a0f;
+  background-color: #07090f;
   touch-action: manipulation;
 }
 
@@ -109,8 +109,10 @@ html[dir="rtl"] body {
    "Message EchoMind…" placeholder truncated even though the field
    fit headless — device font rendering runs wider than the desktop
    fallback. Shrink only the placeholder (not typed text) below
-   380px so the whole string fits. */
-@media (max-width: 380px) {
+   420px so the whole string fits: the 381–420px band has full-size
+   buttons with a 15px placeholder, which clips ~4px without the
+   shrink (measured with the real fonts). */
+@media (max-width: 420px) {
   #echomind-composer::placeholder {
     font-size: 14px;
   }
@@ -244,7 +246,7 @@ html[dir="rtl"] body {
 
 /* ------------------------------------------------------------------ */
 /* EchoMind design system — Dark Obsidian + glassmorphism + gold.     */
-/* Obsidian canvas #090A0F, multi-layered obsidian glass surfaces    */
+/* Obsidian canvas #07090F, multi-layered obsidian glass surfaces    */
 /* (rgba(18,18,22,0.55) base, blur 20px, specular top/left rims,     */
 /* 1px white/9% hairline), warm Amber-Gold #E5A93C accents. Cards    */
 /* carry an opaque obsidian base under the translucency (round 10    */
@@ -263,7 +265,11 @@ html[dir="rtl"] body {
   --glass-border: rgb(255 255 255 / 0.09);
   --glass-highlight: inset 0 1px 0 rgb(255 255 255 / 0.08);
   --glass-blur: 20px;
-  --glass-shadow: 0 18px 40px -20px rgb(0 0 0 / 0.6);
+  /* Single --glass-shadow definition (the duplicate is gone: the
+     first :root used to define a deep shadow here and a second
+     :root further down redefined it quietly — the later one won,
+     so the first was dead weight and a latent bug). The quiet
+     Linear shadow below is the one that was live. */
   --accent-from: #e5a93c;
   --accent-to: #f2c268;
   --accent-soft: rgb(229 169 60 / 0.14);
@@ -369,10 +375,9 @@ html[dir="rtl"] body {
 /* Beveled 3D medallion — app/action icons as raised glass-metal
    discs: radial surface gradient, specular inner rim, warm amber
    ambient glow. Physically embossed, never a flat line drawing.
-   NOTE: no transform on :active — the orbit nodes are positioned
-   with calc() margins (round 4, no transforms at all, after the
-   mobile GPU mis-culled the translated nodes), and a transform here
-   would make a node jump. Brightness only. */
+   NOTE: no transform on :active — the medallions are the composer
+   mic/send buttons, and a transform here would make a button jump
+   while pressed. Brightness only. */
 .echomind-medallion {
   background:
     radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.22), transparent 42%),
@@ -417,11 +422,10 @@ html[dir="rtl"] body {
 }
 
 /* Red recording medallion (round 5 hold-to-talk): the composer mic
-   turns RED while held or while a tap session is listening — the same
-   red-from-inside treatment as the orb: a glowing red core under the
-   glass, not a repaint of the whole surface. The specular highlight
-   and the dark glass base stay, so it still reads as a glass
-   medallion with red light inside it. */
+   turns RED while held or while a tap session is listening — a
+   glowing red core under the glass, not a repaint of the whole
+   surface. The specular highlight and the dark glass base stay, so
+   it still reads as a glass medallion with red light inside it. */
 .echomind-medallion-recording {
   background:
     radial-gradient(circle at 32% 22%, rgb(255 255 255 / 0.5), transparent 40%),
@@ -441,18 +445,6 @@ html[dir="rtl"] body {
 
 .echomind-medallion-recording:active {
   filter: brightness(1.1);
-}
-
-/* Selected orbit node (round 4): a static gold ring, NO transform.
-   The old scale-110 was a compositing layer a mobile GPU mis-culled
-   while scrolling, so nodes vanished on the phone. */
-.echomind-node-selected {
-  box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.45),
-    inset 0 -3px 8px rgb(0 0 0 / 0.35),
-    0 0 0 2px rgb(229 169 60 / 0.95),
-    0 12px 26px -8px rgb(229 169 60 / 0.65),
-    0 0 24px -6px rgb(229 169 60 / 0.5);
 }
 
 /* Gold gradient text for headings and accents. */
@@ -515,214 +507,6 @@ html[dir="rtl"] body {
 
 .echomind-depth-2 {
   transform: translateZ(28px);
-}
-
-/* ------------------------------------------------------------------ */
-/* The living orb — a 3D volumetric sphere built from layered radial  */
-/* shaders (no 3D library, no new dependency): specular highlight     */
-/* top-left, molten gold core, deep obsidian base, ambient gold glow. */
-/* The brand title sits ABOVE the orb, never stamped across it.       */
-/* States (data-state): idle = slow breathing; listening = gold       */
-/* ripple rings; thinking = rotating golden core; executing = crisp   */
-/* pulse; recording = RED (round 4 hold-to-talk).                      */
-/* ------------------------------------------------------------------ */
-.echomind-living-orb {
-  position: relative;
-  border-radius: 9999px;
-  /* Glossy golden sphere (round 7, mockup 18112_24_qs19.jpg): the orb
-     is a SOLID golden ball, not translucent glass. The round-5
-     translucent body read as a flat dark disc on Mahdi's phone — the
-     spokes showed through it and the gold heart was too faint. The
-     mockup sphere is opaque: a pale gold-white specular top-left, a
-     saturated gold body, deep bronze shading at the bottom, and a
-     bright rim. Nothing shows through it — the orbit rings pass
-     BEHIND it (see HomeHub), never through it. */
-  background:
-    radial-gradient(circle at 31% 24%, rgb(255 255 255 / 0.98) 0%, rgb(255 244 200 / 0.85) 8%, transparent 17%),
-    radial-gradient(circle at 72% 76%, rgb(255 225 160 / 0.45) 0%, transparent 22%),
-    radial-gradient(circle at 42% 34%, rgb(255 226 140 / 1) 0%, rgb(240 184 74 / 1) 38%, rgb(190 128 32 / 1) 68%, rgb(118 70 14 / 1) 100%);
-  box-shadow:
-    inset 0 0 0 1.5px rgb(255 240 200 / 0.7),
-    inset 0 -18px 34px rgb(90 50 5 / 0.55),
-    inset 0 12px 24px rgb(255 255 255 / 0.28),
-    inset -8px 0 22px rgb(120 70 10 / 0.35),
-    0 0 0 1px rgb(229 169 60 / 0.2),
-    0 24px 70px -10px rgb(229 169 60 / 0.55),
-    0 0 90px -14px rgb(229 169 60 / 0.45);
-  animation: echomind-orb-breathe 4.5s ease-in-out infinite;
-}
-
-/* Inner rotating core (thinking) — a conic gold swirl under a radial
-   mask so it reads as light turning inside the sphere. */
-.echomind-living-orb::before {
-  content: "";
-  position: absolute;
-  inset: 18%;
-  border-radius: 9999px;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    rgb(242 194 104 / 0.85) 70deg,
-    transparent 150deg,
-    transparent 210deg,
-    rgb(255 255 255 / 0.5) 290deg,
-    transparent 360deg
-  );
-  -webkit-mask: radial-gradient(circle at 50% 50%, #000 0 58%, transparent 72%);
-  mask: radial-gradient(circle at 50% 50%, #000 0 58%, transparent 72%);
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* Outer ripple ring (listening) — expands and fades. */
-.echomind-living-orb::after {
-  content: "";
-  position: absolute;
-  inset: -6%;
-  border-radius: 9999px;
-  border: 1.5px solid rgb(229 169 60 / 0.55);
-  opacity: 0;
-  pointer-events: none;
-}
-
-.echomind-living-orb[data-state="listening"] {
-  animation: echomind-orb-breathe 2.2s ease-in-out infinite;
-}
-
-.echomind-living-orb[data-state="listening"]::after {
-  animation: echomind-orb-ripple 1.6s ease-out infinite;
-}
-
-.echomind-living-orb[data-state="thinking"]::before {
-  opacity: 1;
-  animation: echomind-orb-spin 2.4s linear infinite;
-}
-
-.echomind-living-orb[data-state="thinking"] {
-  animation: echomind-orb-breathe 2.8s ease-in-out infinite;
-}
-
-.echomind-living-orb[data-state="executing"] {
-  animation: echomind-orb-execute 0.9s ease-in-out infinite;
-}
-
-/* Recording (round 7 hold-to-talk): the RED glows from INSIDE the
-   glass chamber — «میزنی توی اون محفظه قرمز بشه خوشگل بشه». The
-   glossy shell is UNCHANGED (same specular, same bright rim), and
-   the red core is SMALL and central: strong red to ~46% radius,
-   fading to dark glass at the rim, so the edges stay dark glass and
-   the red reads as light shining out of the chamber — not a repaint
-   of the whole surface. The round-5 core was 70% radius on a
-   translucent body, which is why it read as a flat red ball on the
-   phone. Red light pools at the bottom and the outer glow goes red.
-   Releasing returns to gold immediately (the idle stack). */
-.echomind-living-orb[data-state="recording"] {
-  background:
-    radial-gradient(circle at 31% 24%, rgb(255 255 255 / 0.98) 0%, rgb(255 230 220 / 0.7) 8%, transparent 17%),
-    radial-gradient(circle at 72% 76%, rgb(255 150 130 / 0.35) 0%, transparent 20%),
-    radial-gradient(circle at 50% 58%, rgb(255 96 76 / 1) 0%, rgb(226 46 40 / 0.95) 26%, rgb(160 26 24 / 0.75) 46%, rgb(70 10 12 / 0.55) 64%, transparent 76%),
-    radial-gradient(circle at 50% 88%, rgb(255 110 90 / 0.5), transparent 30%),
-    radial-gradient(circle at 50% 50%, rgb(58 12 12 / 1) 0%, rgb(26 6 8 / 1) 62%, rgb(12 3 5 / 1) 100%);
-  box-shadow:
-    inset 0 0 0 1.5px rgb(255 170 150 / 0.65),
-    inset 0 -18px 34px rgb(0 0 0 / 0.6),
-    inset 0 12px 24px rgb(255 255 255 / 0.22),
-    0 0 0 1px rgb(239 68 68 / 0.3),
-    0 24px 70px -10px rgb(239 68 68 / 0.65),
-    0 0 110px -14px rgb(239 68 68 / 0.55);
-  animation: echomind-orb-breathe 1.4s ease-in-out infinite;
-}
-
-.echomind-living-orb[data-state="recording"]::after {
-  border-color: rgb(239 68 68 / 0.7);
-  animation: echomind-orb-ripple 1.2s ease-out infinite;
-}
-
-@keyframes echomind-orb-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.03);
-  }
-}
-
-@keyframes echomind-orb-ripple {
-  0% {
-    opacity: 0.8;
-    transform: scale(0.94);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.28);
-  }
-}
-
-@keyframes echomind-orb-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* Message Sphere (round 12) — the globe turn. The rotation lives
-   on a dedicated wrapper around the orb ONLY (see HomeHub): never
-   on the orbit container, never on the node buttons — a transform
-   on those layers is what a mobile GPU mis-culls (rounds 3/5).
-   One slow revolution (~16 s) so the specular highlight sweeps
-   around the sphere while the messages cycle underneath it. The
-   wrapper is a plain block around the round orb; the rotation is
-   the only transform on it. */
-.echomind-sphere-rotator {
-  display: block;
-  border-radius: 9999px;
-  animation: echomind-sphere-turn 16s linear infinite;
-}
-
-@keyframes echomind-sphere-turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes echomind-orb-execute {
-  0%,
-  100% {
-    transform: scale(1);
-    box-shadow:
-      inset 0 -22px 44px rgb(0 0 0 / 0.65),
-      inset 0 12px 28px rgb(255 255 255 / 0.22),
-      inset 0 0 0 1px rgb(255 255 255 / 0.09),
-      0 0 0 1px rgb(229 169 60 / 0.12),
-      0 24px 70px -12px rgb(229 169 60 / 0.45),
-      0 0 90px -20px rgb(229 169 60 / 0.35);
-  }
-  50% {
-    transform: scale(1.05);
-    box-shadow:
-      inset 0 -22px 44px rgb(0 0 0 / 0.65),
-      inset 0 12px 28px rgb(255 255 255 / 0.28),
-      inset 0 0 0 1px rgb(255 255 255 / 0.12),
-      0 0 0 2px rgb(229 169 60 / 0.35),
-      0 24px 80px -8px rgb(229 169 60 / 0.7),
-      0 0 120px -10px rgb(229 169 60 / 0.6);
-  }
-}
-
-/* Legacy alias: the old flat gradient orb class now points at the
-   living orb so any un-migrated usage still renders the new sphere. */
-.echomind-orb-3d {
-  border-radius: 9999px;
-  background:
-    radial-gradient(circle at 30% 22%, rgb(255 255 255 / 0.95), transparent 24%),
-    radial-gradient(circle at 38% 30%, rgb(255 244 214 / 0.7), transparent 34%),
-    radial-gradient(circle at 68% 28%, rgb(242 194 104 / 0.6), transparent 44%),
-    radial-gradient(circle at 50% 58%, rgb(242 194 104 / 0.95), rgb(229 169 60 / 0.75) 52%, rgb(160 110 20 / 0.5) 76%, rgb(9 10 15 / 0.95) 100%);
-  box-shadow:
-    inset 0 -26px 48px rgb(0 0 0 / 0.7),
-    inset 0 14px 30px rgb(255 255 255 / 0.28),
-    inset 0 0 0 1px rgb(255 255 255 / 0.12),
-    0 28px 80px -12px rgb(229 169 60 / 0.55);
 }
 
 /* Waterfall offsets (mockup 1): alternating cards step left/right so
@@ -882,27 +666,6 @@ html[dir="rtl"] body {
     transform: none;
     animation: none;
   }
-
-  .echomind-living-orb,
-  .echomind-living-orb[data-state="listening"],
-  .echomind-living-orb[data-state="thinking"],
-  .echomind-living-orb[data-state="executing"],
-  .echomind-living-orb[data-state="recording"] {
-    animation: none;
-  }
-
-  /* Message Sphere (round 12): no globe turn on reduced motion —
-     the messages still cycle (the card content changes), only the
-     spinning element stops. */
-  .echomind-sphere-rotator {
-    animation: none;
-  }
-
-  .echomind-living-orb::before,
-  .echomind-living-orb::after {
-    animation: none;
-    opacity: 0;
-  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -916,18 +679,22 @@ html[dir="rtl"] body {
   overflow: hidden;
   pointer-events: none;
   background:
+    radial-gradient(55% 30% at 50% 0%, rgb(34 211 238 / 0.09), transparent 70%),
+    radial-gradient(45% 26% at 50% 0%, rgb(99 102 241 / 0.10), transparent 70%),
     radial-gradient(60% 45% at 85% -5%, rgb(229 169 60 / 0.14), transparent 70%),
     radial-gradient(55% 40% at 8% 12%, rgb(229 169 60 / 0.08), transparent 70%),
     radial-gradient(50% 35% at 50% 108%, rgb(229 169 60 / 0.07), transparent 70%),
-    linear-gradient(180deg, #0b0d13 0%, #090a0f 55%, #07080c 100%);
+    linear-gradient(180deg, #0b0d13 0%, #07090f 55%, #07080c 100%);
 }
 
 [dir="rtl"] .echomind-aurora {
   background:
+    radial-gradient(55% 30% at 50% 0%, rgb(34 211 238 / 0.09), transparent 70%),
+    radial-gradient(45% 26% at 50% 0%, rgb(99 102 241 / 0.10), transparent 70%),
     radial-gradient(60% 45% at 15% -5%, rgb(229 169 60 / 0.14), transparent 70%),
     radial-gradient(55% 40% at 92% 12%, rgb(229 169 60 / 0.08), transparent 70%),
     radial-gradient(50% 35% at 50% 108%, rgb(229 169 60 / 0.07), transparent 70%),
-    linear-gradient(180deg, #0b0d13 0%, #090a0f 55%, #07080c 100%);
+    linear-gradient(180deg, #0b0d13 0%, #07090f 55%, #07080c 100%);
 }
 
 .echomind-aurora::after {
@@ -1009,21 +776,6 @@ html[dir="rtl"] body {
 /* Hero heading: near-white, with a gold accent. */
 .echomind-hero-title {
   color: #f4f5f7;
-}
-
-/* Hero orb: the living sphere, floating slowly. */
-.echomind-orb-float {
-  animation: echomind-orb-float 7s ease-in-out infinite;
-}
-
-@keyframes echomind-orb-float {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0);
-  }
-  50% {
-    transform: translate3d(0, -12px, 0);
-  }
 }
 
 /* Rail icon chip: gold tile for the workflow cards. */
@@ -1108,7 +860,6 @@ html[dir="rtl"] body {
 
 @media (prefers-reduced-motion: reduce) {
   .echomind-aurora::after,
-  .echomind-orb-float,
   .echomind-fade-up {
     animation: none;
   }
@@ -1131,9 +882,9 @@ html[dir="rtl"] body {
 /* tight spacing, tabular numbers), Raycast's speed (dense command    */
 /* rows, kbd hints, instant feel), Vercel/Arc-style bold typography  */
 /* (one accent used sparingly, mono for technical labels,             */
-/* tight-tracked display type). The orb, the hub-and-spokes and the   */
-/* Outcome Loop stay the unifying thread. Nothing here is generic     */
-/* purple/blue glass, nothing reads as generated.                     */
+/* tight-tracked display type). The Outcome Loop stays the unifying  */
+/* thread. Nothing here is generic purple/blue glass, nothing reads   */
+/* as generated.                                                      */
 /* ------------------------------------------------------------------ */
 
 /* Linear precision: shadows are quiet — hairlines do the work. */
@@ -1278,10 +1029,9 @@ html[dir="rtl"] body {
 /* layout animations (the selected-row bar glides), AnimatePresence   */
 /* crossfade on the "so what?" card, spring physics everywhere.        */
 /* react-three-fiber patterns as CSS 3D (no 3D library): pointer      */
-/* parallax on the orbit, slow-spinning instrument tick ring. The     */
-/* obsidian/gold base, Linear hairlines + mono precision, Raycast     */
-/* command speed and EchoMind's orb + hub + Outcome Loop stay the     */
-/* unifying thread — the whole still reads as EchoMind.               */
+/* parallax. The obsidian/gold base, Linear hairlines + mono         */
+/* command speed and EchoMind's Outcome Loop stay the unifying        */
+/* thread — the whole still reads as EchoMind.                        */
 /* ------------------------------------------------------------------ */
 
 /* magicui AnimatedGradientText pattern — gold shimmer travelling
@@ -1399,28 +1149,167 @@ html[dir="rtl"] body {
   }
 }
 
-/* react-three-fiber pattern as CSS 3D — the orbit's instrument tick
-   ring turns slowly, like a dial. Transform-only, 90s per turn. */
-.echomind-orb-ring-spin {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: echomind-ring-spin 90s linear infinite;
-}
-
-@keyframes echomind-ring-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .echomind-shimmer-text,
-  .echomind-beam::before,
-  .echomind-orb-ring-spin {
+  .echomind-beam::before {
     animation: none;
   }
 
   .echomind-spotlight::after {
     transition: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Cascading deck — the home redesign: four obsidian glass cards      */
+/* stacked with a negative overlap so each inactive card peeks out    */
+/* with its header strip visible. Clicking a peeking header elevates  */
+/* that card (data-state="active"); scrolling tucks the front card    */
+/* under the sticky header and brings the next one forward.           */
+/* Transform/opacity only, never opacity 0, never scroll-gated        */
+/* visibility — the Samsung WebView node-drop failure mode (rounds    */
+/* 3/5) is why nothing here hides content on scroll. The spring       */
+/* easing cubic-bezier(0.22, 1, 0.36, 1) is the one already used      */
+/* across the app (Cascade, .echomind-reveal, .echomind-tilt).        */
+/* ------------------------------------------------------------------ */
+
+.cascading-deck {
+  --deck-overlap: -12px;
+  --deck-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
+}
+
+/* Obsidian deck card (redesign tokens): rgba(16,20,32,0.72)
+   surface, blur(24px) saturate(180%), 1px white/14% hairline,
+   inset top rim + 0 16px 36px black/60% shadow, 24px radius. */
+.deck-card {
+  position: relative;
+  overflow: hidden;
+  background: rgb(16 20 32 / 0.72);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.2),
+    0 16px 36px rgb(0 0 0 / 0.6);
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+/* Negative top overlap: each card after the first slides 12px up
+   over the one above, so inactive cards peek out with their header
+   strip visible. Margins, not transforms — the overlap itself never
+   becomes a compositing layer the phone GPU can mis-cull. */
+.cascading-deck > .deck-card + .deck-card {
+  margin-top: var(--deck-overlap);
+}
+
+/* The active card sits on top, full size, full opacity. */
+.deck-card[data-state="active"] {
+  z-index: 20;
+  transform: translateY(0) scale(1);
+  opacity: 1;
+}
+
+/* Cards above the active one tuck into the top stack. */
+.deck-card[data-state="above"] {
+  z-index: 10;
+  transform: translateY(4px) scale(0.95);
+  opacity: 0.75;
+}
+
+/* Cards below peek cleanly at the bottom. */
+.deck-card[data-state="below"] {
+  z-index: 5;
+  transform: translateY(0) scale(0.98);
+  opacity: 0.9;
+}
+
+/* Scroll-tucked front card: scaled down and dimmed as it slides
+   under the sticky header (the deck's rAF scroll listener sets
+   data-tucked on the card currently crossing the header line). The
+   floor is 0.75 — never invisible, never scroll-gated. */
+.deck-card[data-tucked="true"] {
+  transform: translateY(0) scale(0.94);
+  opacity: 0.75;
+}
+
+/* The deck-card header is the whole tappable strip: title, count
+   and a chevron that turns as the card elevates. A <button>, so
+   keyboard and screen-reader users get the same elevate action. */
+.deck-card-header {
+  display: flex;
+  width: 100%;
+  min-height: 3.25rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  text-align: start;
+  cursor: pointer;
+  border-radius: 24px 24px 0 0;
+}
+
+.deck-card-header:focus-visible {
+  outline: 2px solid rgb(229 169 60 / 0.7);
+  outline-offset: -2px;
+}
+
+.deck-card-chevron {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.deck-card[data-state="active"] .deck-card-chevron {
+  transform: rotate(180deg);
+}
+
+/* Embossed button/tile — raised 3D bevel for metric tiles, action
+   pills, tool cards and connection pills: specular top rim + deep
+   soft shadow; the press state drops 1px and settles
+   (translateY(1px) scale(0.985)). */
+.echomind-embossed {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 0.09), transparent 55%),
+    rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.22),
+    0 6px 16px rgb(0 0 0 / 0.45);
+  transition:
+    transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+.echomind-embossed:hover {
+  filter: brightness(1.1);
+}
+
+.echomind-embossed:active {
+  transform: translateY(1px) scale(0.985);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.18),
+    0 3px 10px rgb(0 0 0 / 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-card,
+  .deck-card-chevron,
+  .echomind-embossed {
+    transition: none;
+  }
+
+  .deck-card[data-state="above"],
+  .deck-card[data-state="below"],
+  .deck-card[data-tucked="true"] {
+    transform: none;
+    opacity: 1;
+  }
+
+  .deck-card[data-state="active"] .deck-card-chevron {
+    transform: none;
   }
 }

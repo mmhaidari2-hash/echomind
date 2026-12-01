@@ -100,10 +100,6 @@ export const copy = {
       "Providers arrive with the next app update — the server still runs the older version.",
     hubOutdated:
       "The hub arrives with the next app update — the server still runs the older version.",
-    orbListenHint: "Hold the orb to talk",
-    orbListening: "Listening… tap the orb to stop",
-    orbHoldStop: "Recording — release to stop",
-    orbStarting: "Starting to listen…",
     delayWizard: "Open Delay Repay calculator",
     rightsWizard: "Open Consumer Rights notice",
     shieldWizard: "Open Overdraft Shield",
@@ -128,6 +124,14 @@ export const copy = {
     actionTravel: "Travel",
     actionHintTravel: "Book a trip in one tap",
     actionHintRights: "Faulty purchase, your rights",
+    /** Cascading deck (home redesign): the four card titles and the
+        radar's honest empty state. */
+    deckActionRadar: "Action Radar",
+    deckPending: "Pending",
+    deckQuickTools: "Quick Action Tools",
+    deckDelegated: "Delegated Outcomes",
+    deckConnected: "Connected Context & Memory",
+    radarEmpty: "Sign in to see your deadlines, promises and follow-ups.",
     contextOpen: "Local context",
     contextClose: "Close context",
     contextTab: "Context",
@@ -271,10 +275,6 @@ export const copy = {
       "ارائه‌دهندگان با به‌روزرسانی بعدی برنامه می‌آیند — سرور هنوز نسخهٔ قدیمی را اجرا می‌کند.",
     hubOutdated:
       "هاب با به‌روزرسانی بعدی برنامه می‌آید — سرور هنوز نسخهٔ قدیمی را اجرا می‌کند.",
-    orbListenHint: "برای صحبت، دایره را نگه دارید",
-    orbListening: "در حال شنیدن… برای توقف روی دایره بزنید",
-    orbHoldStop: "در حال ضبط — برای توقف رها کنید",
-    orbStarting: "در حال شروع شنیدن…",
     delayWizard: "باز کردن محاسبه Delay Repay",
     rightsWizard: "باز کردن نامه حقوق مصرف‌کننده",
     shieldWizard: "باز کردن سپر اضافه برداشت",
@@ -299,6 +299,14 @@ export const copy = {
     actionTravel: "سفر",
     actionHintTravel: "رزرو سفر با یک ضربه",
     actionHintRights: "خرید معیوب، حقوق شما",
+    /** Cascading deck (home redesign): the four card titles and the
+        radar's honest empty state. */
+    deckActionRadar: "رادار اقدام",
+    deckPending: "در انتظار",
+    deckQuickTools: "ابزارهای اقدام سریع",
+    deckDelegated: "نتایج واگذارشده",
+    deckConnected: "زمینه و حافظهٔ متصل",
+    radarEmpty: "برای دیدن مهلت‌ها، قول‌ها و پیگیری‌ها وارد شوید.",
     contextOpen: "زمینه محلی",
     contextClose: "بستن زمینه",
     contextTab: "زمینه",

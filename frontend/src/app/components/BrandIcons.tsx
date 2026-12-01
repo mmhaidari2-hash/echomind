@@ -4,11 +4,11 @@
  * Official brand icons for the hub's real connectors — drawn as clean
  * SVG vectors (stroke-based, currentColor) so they stay crisp at any
  * size on a phone. No text placeholders (no "M", "Ig", "D", "S", "£"
- * letters) and no apps EchoMind does not connect: the orbit and the
- * drawer show exactly the 8 real connectors (Gmail, Calendar, Drive,
- * Docs, Sheets, Bank, Instagram, YouTube). Slack and Notion exist
- * only as "coming soon" marks — they have no connector and never
- * appear in the orbit.
+ * letters) and no apps EchoMind does not connect: the deck's
+ * connection pills and the drawer show exactly the 8 real connectors
+ * (Gmail, Calendar, Drive, Docs, Sheets, Bank, Instagram, YouTube).
+ * Slack and Notion exist only as "coming soon" marks — they have no
+ * connector and never appear as a connection.
  */
 
 export type BrandIconId =

@@ -115,10 +115,16 @@ function statusTone(status: string): string {
 export default function DelegatedWork({
   lang,
   onDelegateDraft,
+  bare = false,
 }: {
   lang: Lang;
   /** Prefill the chat composer with a delegation sentence. */
   onDelegateDraft: (text: string) => void;
+  /** Render only the feed, without the section heading — the
+      cascading deck's card 3 carries its own "Delegated Outcomes"
+      header. All loading, sign-in, error and confirm wiring is
+      identical in both modes. */
+  bare?: boolean;
 }) {
   const [projects, setProjects] = useState<ProjectWithTasks[]>([]);
   const [loading, setLoading] = useState(true);
@@ -182,23 +188,8 @@ export default function DelegatedWork({
     }
   };
 
-  return (
-    <section
-      aria-label={STRINGS.title[lang]}
-      id="echomind-delegated-work"
-      className="mt-8 w-full min-w-0"
-    >
-      {/* No Reveal here (round 3): the heading and the empty state
-          used to start at opacity 0 until an IntersectionObserver
-          fired — that is the black intermediate scroll state with
-          the half-clipped "Delegate" pill. Content is always
-          painted now. */}
-      <SectionHeading
-        eyebrow={STRINGS.eyebrow[lang]}
-        title={STRINGS.title[lang]}
-        subtitle={STRINGS.subtitle[lang]}
-      />
-
+  const body = (
+    <>
       {error ? (
         unauthenticated ? (
           <SignInPrompt locale={lang} message={STRINGS.signInProjects[lang]} />
@@ -338,6 +329,31 @@ export default function DelegatedWork({
           {confirmError}
         </p>
       ) : null}
+    </>
+  );
+
+  if (bare) {
+    return <div className="w-full min-w-0 px-4 pb-4">{body}</div>;
+  }
+
+  return (
+    <section
+      aria-label={STRINGS.title[lang]}
+      id="echomind-delegated-work"
+      className="mt-8 w-full min-w-0"
+    >
+      {/* No Reveal here (round 3): the heading and the empty state
+          used to start at opacity 0 until an IntersectionObserver
+          fired — that is the black intermediate scroll state with
+          the half-clipped "Delegate" pill. Content is always
+          painted now. */}
+      <SectionHeading
+        eyebrow={STRINGS.eyebrow[lang]}
+        title={STRINGS.title[lang]}
+        subtitle={STRINGS.subtitle[lang]}
+      />
+
+      {body}
     </section>
   );
 }

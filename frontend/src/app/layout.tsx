@@ -44,7 +44,7 @@ export const viewport: Viewport = {
   // viewportFit, leaving the meta tag to Next.js defaults.
   width: "device-width",
   initialScale: 1,
-  themeColor: "#090A0F",
+  themeColor: "#07090F",
   colorScheme: "dark",
   viewportFit: "cover",
 };

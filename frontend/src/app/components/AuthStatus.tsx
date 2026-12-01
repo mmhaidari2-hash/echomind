@@ -9,7 +9,7 @@ export default function AuthStatus({ locale = "en" }: { locale?: Locale }) {
   const t = copy[locale];
   if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
     return (
-      <span className="echomind-chip-glass rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-gold">
+      <span className="echomind-chip-glass rounded-full px-2 py-1.5 text-[11px] font-semibold text-gold">
         {t.authSetup}
       </span>
     );
