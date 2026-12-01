@@ -93,6 +93,8 @@ export const copy = {
     signInSetupNote:
       "Sign-in is being set up — it arrives with the next app update.",
     signInAction: "Sign in",
+    authSetup: "Auth setup",
+    removeAttachment: "Remove attachment",
     retryAction: "Try again",
     providersOutdated:
       "Providers arrive with the next app update — the server still runs the older version.",
@@ -262,6 +264,8 @@ export const copy = {
     signInSetupNote:
       "ورود در حال راه‌اندازی است — با به‌روزرسانی بعدی برنامه می‌آید.",
     signInAction: "ورود",
+    authSetup: "راه‌اندازی ورود",
+    removeAttachment: "حذف پیوست",
     retryAction: "دوباره تلاش کن",
     providersOutdated:
       "ارائه‌دهندگان با به‌روزرسانی بعدی برنامه می‌آیند — سرور هنوز نسخهٔ قدیمی را اجرا می‌کند.",

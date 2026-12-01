@@ -69,13 +69,13 @@ export default function Dashboard({
           </div>
         </section>
       ) : (
-        <p className="w-full min-w-0 rounded-3xl border border-white/[0.09] bg-white/[0.03] px-4 py-3 text-sm text-muted [overflow-wrap:break-word]">
+        <p className="w-full min-w-0 echomind-glass rounded-3xl px-4 py-3 text-sm text-muted [overflow-wrap:break-word]">
           {t.alertsEmpty}
         </p>
       )}
 
       {recs[0] ? (
-        <section className="w-full min-w-0 rounded-3xl border border-white/[0.09] bg-white/[0.04] p-4">
+        <section className="w-full min-w-0 echomind-glass rounded-3xl p-4">
           <p className="text-[11px] uppercase tracking-[0.2em] text-muted">{t.recsTitle}</p>
           <p className="mt-1 w-full min-w-0 text-sm font-semibold text-ink [overflow-wrap:break-word]">{recs[0].title}</p>
           <p className="mt-1 w-full min-w-0 text-xs leading-5 text-muted [overflow-wrap:break-word]">{recs[0].reason}</p>
@@ -89,7 +89,7 @@ export default function Dashboard({
         </section>
       ) : null}
 
-      <section className="w-full min-w-0 rounded-3xl border border-white/[0.09] bg-white/[0.04] p-4">
+      <section className="w-full min-w-0 echomind-glass rounded-3xl p-4">
         <p className="text-[11px] uppercase tracking-[0.2em] text-emerald-300/80">{t.balanceTitle}</p>
         <div className="mt-3 grid w-full grid-cols-2 gap-3">
           <label className="grid min-w-0 gap-1.5 text-xs text-muted">
@@ -98,7 +98,7 @@ export default function Dashboard({
               type="number"
               min={0}
               step={0.01}
-              className="w-full min-w-0 rounded-2xl border border-white/[0.09] bg-white/[0.06] px-3 py-2.5 text-[16px] text-ink"
+              className="w-full min-w-0 echomind-glass-input rounded-2xl px-3 py-2.5 text-[16px] text-ink"
               value={balance}
               onChange={(event) => onBalanceChange(event.target.value)}
             />
@@ -109,7 +109,7 @@ export default function Dashboard({
               type="number"
               min={0}
               step={0.01}
-              className="w-full min-w-0 rounded-2xl border border-white/[0.09] bg-white/[0.06] px-3 py-2.5 text-[16px] text-ink"
+              className="w-full min-w-0 echomind-glass-input rounded-2xl px-3 py-2.5 text-[16px] text-ink"
               value={threshold}
               onChange={(event) => onThresholdChange(event.target.value)}
             />

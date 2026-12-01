@@ -807,19 +807,42 @@ export default function HomePage() {
       className={`echomind-app bg-obsidian ${locale === "fa" ? "font-fa" : "font-sans"}`}
     >
       <AuroraBackground />
-      <header className="echomind-glass-header z-20 shrink-0 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
+
+      {phoneOffline ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="shrink-0 border-b border-gold/30 bg-gold/10 px-4 py-2.5 text-center text-sm text-gold"
+        >
+          {t.offlineBanner}
+        </div>
+      ) : null}
+
+      <main ref={mainRef} className="echomind-scroll px-4 pb-[calc(env(safe-area-inset-bottom,24px)+88px)] sm:px-6">
+      <header className="echomind-glass-header echomind-sticky-header -mx-4 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:-mx-6 sm:px-4">
+        {/* Round 10: the header lives INSIDE the scroller as a
+            sticky glass bar, so feed cards glide underneath it
+            (cascading stacked-card scroll). -mx-4/-mx-6 cancel
+            <main>'s padding so it stays full-bleed. */}
         {/* Mockup top bar, two rows on a 360px phone: the wordmark +
             AI ASSISTANT badge and the status pills on row one, the
             Context pill and sign-in on row two. One row cannot fit
             all six controls at 360px without clipping. */}
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
           <div className="flex w-full items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <p className="truncate text-lg font-bold tracking-tight text-ink">
+            {/* Round 10: the wordmark never truncates — `truncate`
+                clipped «EchoMind» to «Echo...» on wide device fonts.
+                The badge wraps to a second line below 380px instead
+                of squeezing the wordmark. */}
+            <div className="flex min-w-0 items-center gap-2 max-[380px]:flex-wrap">
+              <p className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-ink">
                 {t.appName}
               </p>
-              <span className="echomind-chip-glass shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-gold">
-                AI Assistant
+              {/* Round 10: localised via copy.tagline («دستیار» in
+                  FA). tracking/uppercase are LTR-only — letter
+                  spacing disconnects joined Persian letters. */}
+              <span className="echomind-chip-glass shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase text-gold ltr:tracking-[0.14em]">
+                {t.tagline}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2">
@@ -858,23 +881,11 @@ export default function HomePage() {
                 <span className="ms-1.5 inline-block h-1.5 w-1.5 rounded-full bg-gold-light" />
               ) : null}
             </GlassPill>
-            <AuthStatus />
+            <AuthStatus locale={locale} />
           </div>
         </div>
       </header>
-
-      {phoneOffline ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="shrink-0 border-b border-gold/30 bg-gold/10 px-4 py-2.5 text-center text-sm text-gold"
-        >
-          {t.offlineBanner}
-        </div>
-      ) : null}
-
-      <main ref={mainRef} className="echomind-scroll px-4 pb-[calc(env(safe-area-inset-bottom,24px)+88px)] pt-3 sm:px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
+        <div className="echomind-feed mx-auto flex w-full max-w-3xl flex-col gap-5 pt-3">
           {/* First screen (mockup): the wordmark lives in the header
               now, so the hero is the subtitle + the golden orb,
               centred in the viewport with a clear gap below the top
