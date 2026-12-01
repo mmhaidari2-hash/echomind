@@ -2,11 +2,15 @@
 
 import { Show, SignInButton, UserButton } from "@clerk/react";
 
-export default function AuthStatus() {
+import { copy } from "../lib/copy";
+import type { Locale } from "../lib/direction";
+
+export default function AuthStatus({ locale = "en" }: { locale?: Locale }) {
+  const t = copy[locale];
   if (!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
     return (
       <span className="echomind-chip-glass rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-gold">
-        Auth setup
+        {t.authSetup}
       </span>
     );
   }
@@ -19,7 +23,7 @@ export default function AuthStatus() {
             type="button"
             className="echomind-send-gradient min-h-11 rounded-full px-3 text-xs font-semibold"
           >
-            Sign in
+            {t.signInAction}
           </button>
         </SignInButton>
       </Show>

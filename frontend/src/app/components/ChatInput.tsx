@@ -713,7 +713,7 @@ export default function ChatInput({
                 <button
                   type="button"
                   className="rounded-full p-0.5 text-muted hover:text-ink"
-                  aria-label="Remove attachment"
+                  aria-label={t.removeAttachment}
                   onClick={() => removeAttachment(item.id)}
                 >
                   <IconClose className="h-3.5 w-3.5" />
@@ -798,6 +798,11 @@ export default function ChatInput({
           <label className="sr-only" htmlFor="echomind-composer">
             {t.placeholder}
           </label>
+          {/* Round 10: padding-inline-end reserves the mic + send
+              width (96px) so typed text and the placeholder can never
+              run up against — or look collided with — the buttons, in
+              LTR and RTL alike (logical property mirrors). The
+              ≤380px placeholder shrink in globals.css stays. */}
           <textarea
             id="echomind-composer"
             ref={textareaRef}
@@ -807,7 +812,7 @@ export default function ChatInput({
             value={value}
             disabled={disabled}
             placeholder={t.placeholder}
-            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent px-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none sm:px-1 sm:text-[16px] ${
+            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent pe-24 ps-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none sm:text-[16px] ${
               dir === "rtl" ? "font-fa" : ""
             }`}
             onChange={(event) => onChange(event.target.value)}

@@ -90,7 +90,7 @@ export default function ContextDrawer({
   if (!open) return null;
 
   const tabClass = (id: ContextTab) =>
-    `min-h-11 flex-1 rounded-full px-3 text-sm font-semibold transition ${
+    `min-h-11 flex-1 rounded-full px-3 text-sm font-semibold transition active:translate-y-px ${
       tab === id
         ? "echomind-gold-btn"
         : "text-muted hover:text-ink-soft"
@@ -130,7 +130,7 @@ export default function ContextDrawer({
           </button>
         </div>
         <div className="shrink-0 px-4 pt-3">
-          <div className="flex min-w-0 rounded-full border border-white/[0.09] bg-white/[0.03] p-0.5">
+          <div className="flex min-w-0 echomind-glass rounded-full p-0.5">
             <button type="button" className={tabClass("context")} onClick={() => setTab("context")}>
               {t.contextTab}
             </button>

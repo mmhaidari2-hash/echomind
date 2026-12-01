@@ -95,7 +95,7 @@ export default function ContextualSuggestions({
         <button
           key={item.id}
           type="button"
-          className="rounded-full border border-white/[0.09] bg-white/[0.04] px-3 py-1.5 text-xs text-ink-soft"
+          className="echomind-chip-glass rounded-full px-3 py-1.5 text-xs text-ink-soft"
           onClick={() => onPick(item)}
         >
           {item.label}

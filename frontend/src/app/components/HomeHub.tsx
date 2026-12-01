@@ -312,7 +312,7 @@ export default function HomeHub({
         </span>
       </div>
       <div className="mt-3 flex items-center gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/[0.09] bg-white/[0.04] text-ink">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center echomind-glass rounded-2xl text-ink">
           <BrandIcon id={selected.icon} className="h-6 w-6" />
         </span>
         <h3 className="min-w-0 truncate text-base font-bold tracking-tight text-ink">{selected.label[lang]}</h3>
@@ -397,8 +397,11 @@ export default function HomeHub({
           NOT be reproduced in staging, so this is a targeted
           hardening for the Android WebView raster path, not a proven
           fix: the phone test is still the gate. */}
+      {/* Round 10: mb-3 bottom clearance so the bottom two nodes
+          can never be cropped by the card below. Margin only — the
+          orbit math (angles, radius, node offsets) is untouched. */}
       <div
-        className="relative mx-auto mt-2 aspect-square w-full max-w-[340px] overflow-visible [transform:translateZ(0)]"
+        className="relative mx-auto mb-3 mt-2 aspect-square w-full max-w-[340px] overflow-visible [transform:translateZ(0)]"
         role="group"
         aria-label={STRINGS.hubLabel[lang]}
       >
@@ -574,12 +577,15 @@ export default function HomeHub({
                     ✓
                   </span>
                 ) : state === "needs_setup" ? (
+                  // Round 10: a quiet muted dot, not a shouting gold
+                  // «!». The state stays honest — connected keeps
+                  // its green ✓, and the full status is in the
+                  // aria-label and the selected-app card below.
+                  // Presentation only; hubApps.ts logic untouched.
                   <span
                     aria-hidden="true"
-                    className="absolute -top-1 -end-1 flex h-5 w-5 items-center justify-center rounded-full bg-gold text-[11px] font-bold text-obsidian"
-                  >
-                    !
-                  </span>
+                    className="absolute -top-0.5 -end-0.5 h-2.5 w-2.5 rounded-full border border-obsidian bg-white/40"
+                  />
                 ) : null}
               </button>
             );

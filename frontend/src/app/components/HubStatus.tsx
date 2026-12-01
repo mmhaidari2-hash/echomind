@@ -144,7 +144,7 @@ export default function HubStatus({ locale }: { locale: Locale }) {
                 value={endpoint}
                 placeholder={t.hubEndpointPlaceholder}
                 onChange={(event) => setEndpoint(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-white/[0.09] bg-white/[0.05] px-2 py-1.5 font-mono text-sm text-ink"
+                className="mt-1 w-full echomind-glass-input rounded-lg px-2 py-1.5 font-mono text-sm text-ink"
               />
             </label>
             <label className="text-xs text-muted">
@@ -155,7 +155,7 @@ export default function HubStatus({ locale }: { locale: Locale }) {
                 placeholder={t.hubSessionPlaceholder}
                 autoComplete="off"
                 onChange={(event) => setCookie(event.target.value)}
-                className="mt-1 w-full rounded-lg border border-white/[0.09] bg-white/[0.05] px-2 py-1.5 text-sm text-ink"
+                className="mt-1 w-full echomind-glass-input rounded-lg px-2 py-1.5 text-sm text-ink"
               />
             </label>
             <p className="text-[11px] leading-relaxed text-muted">{t.hubHowTo}</p>
