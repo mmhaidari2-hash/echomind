@@ -64,6 +64,10 @@ const STRINGS = {
     en: (done: number, total: number) => `${done}/${total} steps done`,
     fa: (done: number, total: number) => `${done} از ${total} مرحله انجام شد`,
   },
+  progressOf: {
+    en: (done: number, total: number) => `${done} of ${total} done`,
+    fa: (done: number, total: number) => `${done} از ${total} انجام شد`,
+  },
   evidence: { en: "Evidence", fa: "مدرک" },
   result: { en: "Result", fa: "نتیجه" },
   loadFailed: {
@@ -110,6 +114,46 @@ function statusTone(status: string): string {
     default:
       return "bg-gold/15 text-gold border-gold/30";
   }
+}
+
+function DelegatedProgress({ lang, tasks }: { lang: Lang; tasks: DelegatedTask[] }) {
+  const done = tasks.filter((task) => task.status === "done").length;
+  const total = tasks.length;
+  const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+  const r = 15.5;
+  const circumference = 2 * Math.PI * r;
+  return (
+    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-white/[0.09] bg-white/[0.03] px-3 py-2.5">
+      <svg viewBox="0 0 36 36" aria-hidden className="h-9 w-9 shrink-0 -rotate-90">
+        <circle cx="18" cy="18" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="3.5" />
+        <circle
+          cx="18"
+          cy="18"
+          r={r}
+          fill="none"
+          stroke="#e5a93c"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          strokeDasharray={`${(pct / 100) * circumference} ${circumference}`}
+        />
+      </svg>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold text-ink">
+          {STRINGS.progressOf[lang](done, total)} · {pct}%
+        </p>
+        <div
+          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10"
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={STRINGS.progressOf[lang](done, total)}
+        >
+          <div className="h-full rounded-full bg-gradient-to-r from-gold to-gold-light" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export default function DelegatedWork({
@@ -190,6 +234,17 @@ export default function DelegatedWork({
 
   const body = (
     <>
+      {/* Collapsed-peek progress, from real task state only: the
+          ring + bar show the share of delegated tasks whose status
+          is "done". No tasks yet → no ring, the honest empty state
+          below speaks instead. Never a fake 100%. */}
+      {projects.length > 0 &&
+      projects.flatMap((entry) => entry.tasks).length > 0 ? (
+        <DelegatedProgress
+          lang={lang}
+          tasks={projects.flatMap((entry) => entry.tasks)}
+        />
+      ) : null}
       {error ? (
         unauthenticated ? (
           <SignInPrompt locale={lang} message={STRINGS.signInProjects[lang]} />
@@ -276,6 +331,14 @@ export default function DelegatedWork({
                           <p className="mt-1 text-xs text-muted">
                             {STRINGS.steps[lang](doneSteps, task.plan.length)}
                           </p>
+                          {task.plan.length > 0 ? (
+                            <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/10" aria-hidden>
+                              <div
+                                className="h-full rounded-full bg-gold/80"
+                                style={{ width: `${Math.round((doneSteps / task.plan.length) * 100)}%` }}
+                              />
+                            </div>
+                          ) : null}
                           {task.status === "proposed" ? (
                             <div className="mt-2">
                               <p className="text-xs text-gold/90">

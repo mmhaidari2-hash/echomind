@@ -7,17 +7,20 @@
  * stacked vertically with a -12px negative overlap, so each inactive
  * card peeks out with its header strip visible:
  *
- *   1. Action Radar — Overdue / Due Soon / Pending tiles + the
+ *   1. Quick Action Tools — one horizontal row of three embossed
+ *      glass tiles (Delay Repay, Travel, Overdraft Shield), each
+ *      with a raised icon slab, a "…" detail chip and a label pill;
+ *      Document Scan has no tile — it stays reachable from the scan
+ *      row under the tiles (same onScan handler).
+ *   2. Action Radar — Overdue / Due Soon / Pending tiles + the
  *      + Deadline / + Promise / Check Inbox pills (hoisted from the
  *      drawer-only LifeSummaryCard; the snapshot is passed in, never
  *      re-fetched here).
- *   2. Quick Action Tools — a 2x2 grid of embossed 3D tool cards
- *      (Travel, Delay Repay, Overdraft Shield, Document Scan).
  *   3. Delegated Outcomes — the live DelegatedWork feed (bare mode)
  *      and its pending approvals.
- *   4. Connected Context & Memory — glass connection pills for
- *      Gmail, Calendar and Drive with status dots and the OAuth
- *      connect entry (the orb was the only home surface for it), plus
+ *   4. Connected Context & Memory — a node graph of the real
+ *      connected apps (Gmail, Calendar, Drive, YouTube) with status
+ *      dots from the same endpoints, plus the connection pills and
  *      the Continue-from-Memory quick-resume pills.
  *
  * "Securing Agent Intelligence" is deliberately NOT here: its five
@@ -49,7 +52,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { Browser } from "@capacitor/browser";
 
-import ActionRadarCard from "./ActionRadarCard";
+import ActionRadarCard, { type RadarFilter } from "./ActionRadarCard";
 import { BrandIcon } from "./BrandIcons";
 import DelegatedWork from "./DelegatedWork";
 import { Button } from "./ui/button";
@@ -81,6 +84,10 @@ type CascadingDeckProps = {
   onShield: () => void;
   onScan: () => void;
   onTravel: () => void;
+  /** Radar filter, owned by the page so the header filter pill and
+      the radar card filter the same real data. */
+  radarFilter: RadarFilter;
+  onRadarFilterChange: (filter: RadarFilter) => void;
   /** Prefill the chat composer with a delegation sentence. */
   onDelegateDraft: (text: string) => void;
   /** Continue-from-Memory quick-resume pills (built by the page,
@@ -89,10 +96,63 @@ type CascadingDeckProps = {
   onPickSuggestion: (item: ContextSuggestion) => void;
 };
 
+export type { RadarFilter } from "./ActionRadarCard";
+
 function ChevronDown({ className = "" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden className={`h-4 w-4 shrink-0 text-gold ${className}`}>
       <path d="m6 9 6 6 6-6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/** Gold dual-rail grip (adapted from the SHADOW handle motif —
+    technique only: two thin gold rails + a gold knob). It marks the
+    tappable header strips of the deck cards and the desktop panels,
+    never a drag handle: tapping the strip elevates the card. */
+export function DeckGrip() {
+  return (
+    <span aria-hidden className="echomind-grip shrink-0">
+      <span className="echomind-grip-rail" />
+      <span className="echomind-grip-rail" />
+      <span className="echomind-grip-knob" />
+    </span>
+  );
+}
+
+function IconTrain({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect x="5" y="3" width="14" height="13" rx="3.5" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M5 10h14M9 20l1.5-4M15 20l-1.5-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="9" cy="13" r="1" fill="currentColor" />
+      <circle cx="15" cy="13" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconPlane({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path d="M10.5 13.5 3 11l1.5-1.5L11 10l3.5-5.5c.4-.6 1.3-.7 1.8-.2.5.5.4 1.3-.2 1.8L12 10.5l.5 6.5L11 18.5l-2.5-3.5-3 1.5L5 15l5.5-1.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconShield({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path d="M12 3 5 6v5c0 4.5 3 8.5 7 10 4-1.5 7-5.5 7-10V6l-7-3Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+      <path d="m9 11.5 2 2 4-4.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconScan({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M7 12h10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -137,6 +197,7 @@ function DeckCard({
         aria-controls={labelledBy}
         onClick={() => onActivate(index)}
       >
+        <DeckGrip />
         <span className="min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight text-ink">
           {title}
         </span>
@@ -152,14 +213,129 @@ function DeckCard({
    defined above and the deck below shares the same array. */
 const cardRefsGlobal: Array<HTMLElement | null> = [null, null, null, null];
 
+/** The Quick Action Tools body, shared by the mobile deck card
+    (one horizontal row of 3 tiles) and the desktop Tools column
+    (a vertical stack) — one implementation, orientation via CSS.
+    No tool artwork exists in the repo, so the tiles are built from
+    the existing icon system on embossed glass slabs — no invented
+    image assets. The "…" chip on each tile toggles that tile's
+    hint line (a real action, never a dead button); the tile itself
+    opens the tool. Document Scan has no tile: it stays reachable
+    from the scan row directly under the tiles, same handler. */
+export function QuickToolsBody({
+  locale,
+  onDelay,
+  onShield,
+  onScan,
+  onTravel,
+  layout = "row",
+}: {
+  locale: Locale;
+  onDelay: () => void;
+  onShield: () => void;
+  onScan: () => void;
+  onTravel: () => void;
+  layout?: "row" | "column";
+}) {
+  const t = copy[locale];
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const tools = [
+    { id: "delay", title: t.actionDelay, hint: t.actionHintDelay, onClick: onDelay, Icon: IconTrain },
+    { id: "travel", title: t.actionTravel, hint: t.actionHintTravel, onClick: onTravel, Icon: IconPlane },
+    { id: "shield", title: t.actionShield, hint: t.actionHintShield, onClick: onShield, Icon: IconShield },
+  ];
+  return (
+    <div className="px-4 pb-4">
+      <div
+        className={
+          layout === "column"
+            ? "flex flex-col gap-2.5"
+            : "grid grid-cols-3 gap-2"
+        }
+      >
+        {tools.map((tool) => {
+          const showingDetails = detailsId === tool.id;
+          return (
+            <div
+              key={tool.id}
+              className={`echomind-tool-tile relative min-w-0 overflow-hidden rounded-3xl ${
+                layout === "column" ? "flex items-center gap-3 p-3" : "p-3 pb-2.5"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={tool.onClick}
+                aria-label={tool.title}
+                className={`flex min-w-0 items-center gap-2 text-start ${
+                  layout === "column" ? "flex-1" : "w-full flex-col items-start"
+                }`}
+              >
+                <span className="echomind-tool-slab flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl text-gold">
+                  <tool.Icon className="h-6 w-6" />
+                </span>
+                <span
+                  className={`min-w-0 flex-1 text-[13px] font-bold leading-snug tracking-tight text-ink ${
+                    layout === "column" ? "" : "mt-1 line-clamp-2"
+                  }`}
+                >
+                  {tool.title}
+                </span>
+                {/* Dir-aware chevron: forward in LTR, mirrored in RTL. */}
+                <span aria-hidden="true" className="shrink-0 text-base leading-none text-gold">
+                  {locale === "fa" ? "‹" : "›"}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label={t.toolMenu}
+                aria-expanded={showingDetails}
+                onClick={() => setDetailsId(showingDetails ? null : tool.id)}
+                className="echomind-tool-more absolute end-2 top-2 flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold text-gold"
+              >
+                …
+              </button>
+              {showingDetails ? (
+                <span className="mt-1.5 block text-[11px] leading-snug text-muted">{tool.hint}</span>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+      {/* Document Scan: no tile in the render, but the handler must
+          stay reachable — this scan row is its home on both
+          breakpoints (same onScan handler as before). */}
+      <button
+        type="button"
+        onClick={onScan}
+        className="echomind-embossed mt-2.5 flex min-h-11 w-full items-center gap-2.5 rounded-2xl px-3.5 text-start"
+      >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gold/15 text-gold">
+          <IconScan className="h-5 w-5" />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13px] font-bold text-ink">{t.scanRowTitle}</span>
+          <span className="block truncate text-[11px] text-muted">{t.actionHintScan}</span>
+        </span>
+        <span aria-hidden="true" className="shrink-0 text-base leading-none text-gold">
+          {locale === "fa" ? "‹" : "›"}
+        </span>
+      </button>
+    </div>
+  );
+}
+
 /** Card 4 body: Gmail / Calendar / Drive connection pills with
     subtle status dots, the OAuth connect entry, and the
     Continue-from-Memory quick-resume pills. States come from the
     same real status endpoints as the drawer hub — nothing mocked:
     an app with no connector, no keys, or no granted scope shows as
     "needs setup" / "not connected" / "sign in to see status", never
-    a fake checkmark. */
-function ConnectedContextBody({
+    a fake checkmark. YouTube is wired in too: it exists in
+    hubApps.ts and its status comes from the same loader — it shows
+    only when its real state says so. Above the pills, a node graph
+    draws the same four apps as nodes around an EchoMind hub, edges
+    in gold, status dots from the same states. */
+export function ConnectedContextBody({
   locale,
   suggestions,
   onPickSuggestion,
@@ -186,7 +362,8 @@ function ConnectedContextBody({
   useLiveRefresh(load, { intervalMs: 30_000 });
 
   const shown = HUB_APPS.filter(
-    (app) => app.id === "gmail" || app.id === "calendar" || app.id === "drive",
+    (app) =>
+      app.id === "gmail" || app.id === "calendar" || app.id === "drive" || app.id === "youtube",
   );
   const selected = shown.find((app) => app.id === selectedId) ?? null;
   const selectedState = selected ? states[selected.id] : null;
@@ -237,7 +414,56 @@ function ConnectedContextBody({
 
   return (
     <div className="px-4 pb-4">
-      <div className="flex flex-wrap gap-2">
+      {/* Node graph: the four real apps as nodes around the EchoMind
+          hub. Edges are gold hairlines; each node's dot is the same
+          real status as its pill below. Tapping a node selects the
+          app, exactly like tapping its pill. */}
+      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted [dir='rtl']:tracking-normal">
+        {t.memoryGraphTitle}
+      </p>
+      <div className="echomind-graph relative mt-2 h-32 overflow-hidden rounded-2xl" role="group" aria-label={t.memoryGraphTitle}>
+        <svg aria-hidden className="absolute inset-0 h-full w-full" viewBox="0 0 320 128" preserveAspectRatio="none">
+          <line x1="160" y1="64" x2="48" y2="26" stroke="rgba(229,169,60,0.45)" strokeWidth="1" />
+          <line x1="160" y1="64" x2="272" y2="26" stroke="rgba(229,169,60,0.45)" strokeWidth="1" />
+          <line x1="160" y1="64" x2="48" y2="102" stroke="rgba(229,169,60,0.45)" strokeWidth="1" />
+          <line x1="160" y1="64" x2="272" y2="102" stroke="rgba(229,169,60,0.45)" strokeWidth="1" />
+        </svg>
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-gold/50 bg-gold/15 px-2.5 py-1 text-[10px] font-bold text-gold">
+          EchoMind
+        </div>
+        {shown.map((app, i) => {
+          const state = states[app.id];
+          const isSelected = selectedId === app.id;
+          const pos = [
+            "left-2 top-2",
+            "right-2 top-2",
+            "left-2 bottom-2",
+            "right-2 bottom-2",
+          ][i] ?? "left-2 top-2";
+          return (
+            <button
+              key={app.id}
+              type="button"
+              onClick={() => {
+                setSelectedId(isSelected ? null : app.id);
+                setConnectError(null);
+              }}
+              aria-pressed={isSelected}
+              aria-label={`${app.label[locale]} — ${stateLabel(state)}`}
+              className={`echomind-graph-node absolute ${pos} flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-ink-soft ${
+                isSelected ? "ring-2 ring-gold/70" : ""
+              }`}
+            >
+              <BrandIcon id={app.icon} className="h-4 w-4 shrink-0" />
+              <span className="max-w-[4.5rem] truncate">{app.label[locale]}</span>
+              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotTone(state)}`} />
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-[11px] text-muted">{t.memoryGraphHint}</p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
         {shown.map((app) => {
           const state = states[app.id];
           const isSelected = selectedId === app.id;
@@ -347,6 +573,8 @@ export default function CascadingDeck({
   onShield,
   onScan,
   onTravel,
+  radarFilter,
+  onRadarFilterChange,
   onDelegateDraft,
   suggestions,
   onPickSuggestion,
@@ -463,56 +691,43 @@ export default function CascadingDeck({
   const stateFor = (index: number): "active" | "above" | "below" =>
     index === activeIndex ? "active" : index < activeIndex ? "above" : "below";
 
-  const tools = [
-    { id: "travel", title: t.actionTravel, hint: t.actionHintTravel, onClick: onTravel },
-    { id: "delay", title: t.actionDelay, hint: t.actionHintDelay, onClick: onDelay },
-    { id: "shield", title: t.actionShield, hint: t.actionHintShield, onClick: onShield },
-    { id: "scan", title: t.actionScan, hint: t.actionHintScan, onClick: onScan },
-  ];
-
   return (
     <div ref={deckRef} className="cascading-deck w-full" role="group" aria-label={t.appName}>
       <DeckCard
         index={0}
         state={stateFor(0)}
         tucked={tuckedIndex === 0}
-        title={t.deckActionRadar}
-        labelledBy="deck-card-radar"
+        title={t.deckQuickTools}
+        labelledBy="deck-card-tools"
         onActivate={activate}
+        id="echomind-tools"
       >
-        <ActionRadarCard locale={locale} snapshot={snapshot} onChanged={onLifeChanged} />
+        <QuickToolsBody
+          locale={locale}
+          onDelay={onDelay}
+          onShield={onShield}
+          onScan={onScan}
+          onTravel={onTravel}
+          layout="row"
+        />
       </DeckCard>
 
       <DeckCard
         index={1}
         state={stateFor(1)}
         tucked={tuckedIndex === 1}
-        title={t.deckQuickTools}
-        labelledBy="deck-card-tools"
+        title={t.deckActionRadar}
+        labelledBy="deck-card-radar"
         onActivate={activate}
+        id="echomind-radar"
       >
-        <div className="grid grid-cols-2 gap-2.5 px-4 pb-4">
-          {tools.map((tool) => (
-            <button
-              key={tool.id}
-              type="button"
-              onClick={tool.onClick}
-              aria-label={tool.title}
-              className="echomind-embossed min-w-0 rounded-3xl p-4 text-start"
-            >
-              <span className="flex items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 text-[15px] font-bold leading-snug tracking-tight text-ink line-clamp-2">
-                  {tool.title}
-                </span>
-                {/* Dir-aware chevron: forward in LTR, mirrored in RTL. */}
-                <span aria-hidden="true" className="shrink-0 text-base leading-none text-gold">
-                  {locale === "fa" ? "‹" : "›"}
-                </span>
-              </span>
-              <span className="mt-1.5 block text-xs leading-snug text-muted line-clamp-2">{tool.hint}</span>
-            </button>
-          ))}
-        </div>
+        <ActionRadarCard
+          locale={locale}
+          snapshot={snapshot}
+          onChanged={onLifeChanged}
+          filter={radarFilter}
+          onFilterChange={onRadarFilterChange}
+        />
       </DeckCard>
 
       <DeckCard
@@ -534,6 +749,7 @@ export default function CascadingDeck({
         title={t.deckConnected}
         labelledBy="deck-card-connected"
         onActivate={activate}
+        id="echomind-memory"
       >
         <ConnectedContextBody
           locale={locale}
