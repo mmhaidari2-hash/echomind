@@ -42,6 +42,9 @@ type ChatInputProps = {
   onSend: (payload: { text: string; attachments: File[] }) => void;
   disabled?: boolean;
   leading?: ReactNode;
+  /** Textarea id — the desktop chat panel mounts a second ChatInput,
+      so it passes its own id; duplicate ids would break labels. */
+  composerId?: string;
 };
 
 function IconMic({ className }: { className?: string }) {
@@ -237,6 +240,7 @@ export default function ChatInput({
   onSend,
   disabled = false,
   leading,
+  composerId = "echomind-composer",
 }: ChatInputProps) {
   const t = copy[locale];
   const fallbackDir = localeDir(locale);
@@ -796,7 +800,20 @@ export default function ChatInput({
             />
           </div>
 
-          <label className="sr-only" htmlFor="echomind-composer">
+          {/* Visible photo button (render-match): the photo picker
+              used to hide behind the paperclip menu — this button
+              calls the same pickPhotoFromLibrary directly. */}
+          <button
+            type="button"
+            aria-label={t.photoLibrary}
+            disabled={disabled}
+            onClick={() => void pickPhotoFromLibrary()}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-40 max-[420px]:h-7 max-[420px]:w-7 sm:h-11 sm:w-11"
+          >
+            <IconPhoto className="h-5 w-5 max-[420px]:h-4 max-[420px]:w-4" />
+          </button>
+
+          <label className="sr-only" htmlFor={composerId}>
             {t.placeholder}
           </label>
           {/* Cascading deck: padding-inline-end reserves the mic +
@@ -814,7 +831,7 @@ export default function ChatInput({
               full-size while the placeholder is 15px, so without
               the extension it clips ~4px there (measured). */}
           <textarea
-            id="echomind-composer"
+            id={composerId}
             ref={textareaRef}
             dir={dir}
             lang={dir === "rtl" ? "fa" : "en"}
@@ -822,7 +839,7 @@ export default function ChatInput({
             value={value}
             disabled={disabled}
             placeholder={t.placeholder}
-            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent pe-[100px] ps-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none max-[420px]:ps-0 sm:text-[16px] ${
+            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent pe-[100px] ps-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none max-[420px]:pe-[72px] max-[420px]:ps-0 sm:text-[16px] ${
               dir === "rtl" ? "font-fa" : ""
             }`}
             onChange={(event) => onChange(event.target.value)}

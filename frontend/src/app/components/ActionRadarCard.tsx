@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * ActionRadarCard — card 1 of the cascading deck.
+ * ActionRadarCard — card 2 of the cascading deck.
  *
  * The radar is the home surface for the Life Graph's open work: three
  * embossed metric tiles (Overdue, Due Soon, Pending) and three tactile
@@ -23,6 +23,8 @@
  */
 
 import { useState } from "react";
+
+export type RadarFilter = "all" | "overdue" | "due_soon" | "pending";
 
 import {
   ApiError,
@@ -46,11 +48,17 @@ export default function ActionRadarCard({
   locale,
   snapshot,
   onChanged,
+  filter = "all",
+  onFilterChange,
 }: {
   locale: Locale;
   /** Life Graph snapshot, loaded once by the page. Null = signed out. */
   snapshot: LifeSnapshot | null;
   onChanged: () => Promise<void>;
+  /** Which open items the list below shows. Owned by the page so
+      the header filter pill and this card filter the same data. */
+  filter?: RadarFilter;
+  onFilterChange?: (filter: RadarFilter) => void;
 }) {
   const t = copy[locale];
   const [mode, setMode] = useState<"idle" | "obligation" | "promise">("idle");
@@ -184,25 +192,105 @@ export default function ActionRadarCard({
     }
   };
 
+  /* The filtered open-item list: real obligations + promises from
+     the snapshot, nothing invented. "All" and "Pending" both show
+     every open item; Overdue / Due soon narrow to that status. */
+  type RadarItem = { id: string; kind: "obligation" | "promise"; title: string; due?: string | null };
+  const openItems: RadarItem[] = [
+    ...snapshot.obligations
+      .filter((item) => item.status === "open" || item.status === "due_soon" || item.status === "overdue")
+      .map((item) => ({ id: item.id, kind: "obligation" as const, title: item.title, due: item.due_date })),
+    ...snapshot.promises
+      .filter((item) => item.status === "open")
+      .map((item) => ({
+        id: item.id,
+        kind: "promise" as const,
+        title: `${item.counterparty}: ${item.promise}`,
+        due: item.due_date,
+      })),
+  ];
+  const filteredItems =
+    filter === "overdue"
+      ? openItems.filter(
+          (item) =>
+            item.kind === "obligation" &&
+            snapshot.obligations.find((o) => o.id === item.id)?.status === "overdue",
+        )
+      : filter === "due_soon"
+        ? openItems.filter(
+            (item) =>
+              item.kind === "obligation" &&
+              snapshot.obligations.find((o) => o.id === item.id)?.status === "due_soon",
+          )
+        : openItems;
+
+  const filterOptions: Array<{ id: RadarFilter; label: string }> = [
+    { id: "all", label: t.filterAll },
+    { id: "overdue", label: t.filterOverdue },
+    { id: "due_soon", label: t.filterDueSoon },
+    { id: "pending", label: t.filterPending },
+  ];
+
   return (
     <div className="px-4 pb-4">
+      {/* Filter — the same control the header pill cycles. Tapping a
+          count tile filters too. */}
+      <div className="mb-2.5 flex flex-wrap items-center gap-1.5" role="group" aria-label={t.filterLabel}>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-muted [dir='rtl']:tracking-normal">
+          {t.filterLabel}
+        </span>
+        {filterOptions.map((option) => (
+          <button
+            key={option.id}
+            type="button"
+            aria-pressed={filter === option.id}
+            onClick={() => onFilterChange?.(option.id)}
+            className={`min-h-8 rounded-full px-3 text-[11px] font-semibold ${
+              filter === option.id
+                ? "bg-gold text-obsidian"
+                : "echomind-embossed text-ink-soft"
+            }`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-3 gap-2">
-        <div className="echomind-embossed rounded-2xl p-3">
+        <button
+          type="button"
+          onClick={() => onFilterChange?.("overdue")}
+          aria-pressed={filter === "overdue"}
+          aria-label={`${locale === "fa" ? "عقب‌افتاده" : "Overdue"}: ${overdue}`}
+          className="echomind-embossed echomind-radar-tile echomind-radar-tile-red rounded-2xl p-3 text-start"
+        >
           <p className="echomind-num-mono text-xl leading-none text-red-300">{overdue}</p>
           <p className="mt-1.5 text-[11px] leading-tight text-muted">
             {locale === "fa" ? "عقب‌افتاده" : "Overdue"}
           </p>
-        </div>
-        <div className="echomind-embossed rounded-2xl p-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => onFilterChange?.("due_soon")}
+          aria-pressed={filter === "due_soon"}
+          aria-label={`${locale === "fa" ? "نزدیک" : "Due soon"}: ${dueSoon}`}
+          className="echomind-embossed echomind-radar-tile echomind-radar-tile-amber rounded-2xl p-3 text-start"
+        >
           <p className="echomind-num-mono text-xl leading-none text-gold">{dueSoon}</p>
           <p className="mt-1.5 text-[11px] leading-tight text-muted">
             {locale === "fa" ? "نزدیک" : "Due soon"}
           </p>
-        </div>
-        <div className="echomind-embossed rounded-2xl p-3">
+        </button>
+        <button
+          type="button"
+          onClick={() => onFilterChange?.("pending")}
+          aria-pressed={filter === "pending"}
+          aria-label={`${t.deckPending}: ${pending}`}
+          className="echomind-embossed echomind-radar-tile echomind-radar-tile-gold rounded-2xl p-3 text-start"
+        >
           <p className="echomind-num-mono text-xl leading-none text-gold">{pending}</p>
           <p className="mt-1.5 text-[11px] leading-tight text-muted">{t.deckPending}</p>
-        </div>
+        </button>
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
@@ -214,7 +302,7 @@ export default function ActionRadarCard({
             setError(null);
           }}
         >
-          {locale === "fa" ? "مهلت +" : "Deadline +"}
+          {locale === "fa" ? "+ مهلت" : "+ Deadline"}
         </button>
         <button
           type="button"
@@ -224,7 +312,7 @@ export default function ActionRadarCard({
             setError(null);
           }}
         >
-          {locale === "fa" ? "قول +" : "Promise +"}
+          {locale === "fa" ? "+ قول" : "+ Promise"}
         </button>
         <button
           type="button"
@@ -240,6 +328,28 @@ export default function ActionRadarCard({
               ? "بررسی صندوق"
               : "Check inbox"}
         </button>
+      </div>
+
+      {/* Filtered open items — the filter's real output. */}
+      <div className="mt-3">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted [dir='rtl']:tracking-normal">
+          {t.radarItemsTitle}
+        </p>
+        {filteredItems.length === 0 ? (
+          <p className="mt-1.5 text-xs text-muted">{t.radarNoItems}</p>
+        ) : (
+          <ul className="mt-1.5 space-y-1.5">
+            {filteredItems.slice(0, 6).map((item) => (
+              <li key={item.id} className="flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.03] px-3 py-2">
+                <span className="shrink-0 rounded-full bg-gold/15 px-2 py-0.5 text-[10px] font-semibold text-gold">
+                  {item.kind === "promise" ? t.radarItemPromise : t.radarItemObligation}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">{item.title}</span>
+                {item.due ? <span className="shrink-0 font-mono text-[11px] text-muted">{item.due}</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {scanState === "done" ? (
