@@ -10,9 +10,8 @@
  * Amber-Gold) + Linear's precision (hairline cards, mono
  * numerals, tabular numbers) + Vercel/Arc-style bold typography
  * (tight-tracked display type, one accent used sparingly, mono
- * technical labels) + EchoMind's own thread (the orb, the Outcome
- * Loop as a precise instrument). Real components: shadcn/ui Button +
- * Card, framer-motion (MotionReveal) for the entrance and stagger —
+ * technical labels) + EchoMind's own thread (the Outcome Loop as a
+ * precise instrument). Real components: shadcn/ui Button + Card, framer-motion (MotionReveal) for the entrance and stagger —
  * no hand-rolled imitations.
  *
  * Bilingual EN/FA: one inline dictionary, a locale toggle in the
@@ -27,7 +26,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { GlassCard, MotionReveal, Orb3D, SectionHeading, SpotlightCard, TiltCard, Waterfall } from "../components/Glass";
+import { GlassCard, MotionReveal, SectionHeading, SpotlightCard, TiltCard, Waterfall } from "../components/Glass";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 
@@ -303,7 +302,17 @@ export default function SitePage() {
         <header className="sticky top-0 z-20 -mx-4 bg-obsidian/80 px-4 py-3 backdrop-blur-md sm:-mx-6 sm:px-6">
           <div className="flex items-center justify-between gap-3">
             <Link href="/" className="flex items-center gap-2 text-start">
-              <span aria-hidden="true" className="echomind-orb-3d inline-block h-8 w-8 shrink-0" />
+              {/* Gold mark disc (the site page's own decoration — the
+                  home orb is gone; this is a plain gradient disc,
+                  not a component). */}
+              <span
+                aria-hidden="true"
+                className="inline-block h-8 w-8 shrink-0 rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle at 32% 28%, #fff6d8 0%, #f2c268 34%, #e5a93c 58%, #8a5f16 100%)",
+                }}
+              />
               <span className="leading-tight">
                 <span className="block font-sans text-base font-semibold text-ink">EchoMind</span>
                 <span className="block text-[11px] text-muted">{t.brandTag}</span>
@@ -329,7 +338,18 @@ export default function SitePage() {
         <section className="pt-10 text-center sm:pt-14">
           <MotionReveal>
             <div className="flex justify-center">
-              <Orb3D size={180} className="echomind-depth-2" />
+              {/* Gold hero disc (plain gradient — the home orb is
+                  gone; this is the site page's own decoration). */}
+              <div
+                aria-hidden="true"
+                className="echomind-depth-2 h-[180px] w-[180px] rounded-full"
+                style={{
+                  background:
+                    "radial-gradient(circle at 32% 28%, #fff6d8 0%, #f2c268 34%, #e5a93c 58%, #8a5f16 100%)",
+                  boxShadow:
+                    "inset 0 -26px 48px rgb(0 0 0 / 0.7), inset 0 14px 30px rgb(255 255 255 / 0.28), 0 28px 80px -12px rgb(229 169 60 / 0.55)",
+                }}
+              />
             </div>
           </MotionReveal>
           <MotionReveal delay={90}>

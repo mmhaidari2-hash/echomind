@@ -1,17 +1,18 @@
 /**
  * The hub model — one source of truth for every hub surface.
  *
- * HomeHub (the home screen) and ConnectionsHub (the Local context
- * drawer) used to carry their own app lists: the drawer only had 5
- * apps, so Bank, Instagram and YouTube never appeared there even
- * though the connectors exist. Both hubs now render this list — all 8
- * apps — and load their states from the same real status endpoints.
+ * The deck's Connected Context card (the home screen) and
+ * ConnectionsHub (the Local context drawer) used to carry their own
+ * app lists: the drawer only had 5 apps, so Bank, Instagram and
+ * YouTube never appeared there even though the connectors exist.
+ * Both hubs now render this list — all 8 apps — and load their
+ * states from the same real status endpoints.
  *
  * Nothing here is mocked: a state comes from a status endpoint, and
  * an endpoint that cannot be read leaves the app "unknown", which the
  * UI explains as "sign in to see status". Slack and Notion have no
- * connector, so they stay in the honest "coming soon" strip, never in
- * the orbit.
+ * connector, so they stay in the honest "coming soon" strip, never as
+ * a connection.
  */
 
 import type { BrandIconId } from "./BrandIcons";

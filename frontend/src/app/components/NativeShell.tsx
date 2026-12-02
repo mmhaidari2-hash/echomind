@@ -17,12 +17,12 @@ import { isNativeApp } from "../lib/native";
 export const LISTEN_REQUEST = "echomind-listen-request";
 
 /** Window event that asks the chat composer to stop listening (the
-    golden orb, tapped again while listening). */
+    mic button, tapped again while listening). */
 export const LISTEN_STOP_REQUEST = "echomind-listen-stop-request";
 
-/** Window event that only retargets the teacher line's mode
+/** Window event that only retargets the composer's mode
     (hold/tap) — it never starts or stops a session. Round 10: the
-    orb's tap-release used to re-dispatch LISTEN_REQUEST for this,
+    mic's tap-release used to re-dispatch LISTEN_REQUEST for this,
     which restarted the session the stop tap had just ended. */
 export const LISTEN_MODE = "echomind-listen-mode";
 
@@ -111,7 +111,7 @@ export default function NativeShell() {
 
     const boot = async () => {
       await StatusBar.setStyle({ style: Style.Light }).catch(() => undefined);
-      await StatusBar.setBackgroundColor({ color: "#090A0F" }).catch(() => undefined);
+      await StatusBar.setBackgroundColor({ color: "#07090F" }).catch(() => undefined);
 
       const urlHandle = await App.addListener("appUrlOpen", async ({ url }) => {
         await handleOpenUrl(url);

@@ -13,8 +13,8 @@
  * hub states, never hardcoded.
  *
  * The app list and the status loading live in ./hubApps (shared with
- * HomeHub), so this drawer shows the SAME 8 apps with the SAME real
- * states: Gmail, Calendar, Drive, Docs, Sheets, Bank, Instagram,
+ * the deck's Connected Context card), so this drawer shows the SAME
+ * 8 apps with the SAME real states: Gmail, Calendar, Drive, Docs, Sheets, Bank, Instagram,
  * YouTube. Only real connectors are shown. Slack and Notion have no
  * connector, so they sit in the honest "coming soon" strip, never in
  * the row. The hub never mocks a connection: if the backend is an
