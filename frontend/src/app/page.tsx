@@ -855,7 +855,7 @@ export default function HomePage() {
             so the whole row fits at 360–420px — the roomy sizes only
             return above 420px, where the row is wide enough for
             them (measured with the real fonts; see the deck notes). */}
-        <div className="mx-auto flex w-full max-w-3xl items-center gap-2 max-[420px]:gap-1">
+        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center gap-2 max-[420px]:gap-1">
           <div className="flex min-w-0 shrink-0 items-center gap-1.5 max-[420px]:gap-1">
             <p className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight text-ink max-[420px]:text-[15px]">
               {t.appName}
