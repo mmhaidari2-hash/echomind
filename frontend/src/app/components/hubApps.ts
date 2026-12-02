@@ -17,6 +17,7 @@
 
 import type { BrandIconId } from "./BrandIcons";
 import {
+  ApiError,
   GOOGLE_CALENDAR_SCOPE,
   GOOGLE_DOCS_SCOPE,
   GOOGLE_DRIVE_SCOPE,
@@ -26,7 +27,6 @@ import {
   getGoogleConnectorStatus,
   getInstagramStatus,
   getYouTubeStatus,
-  isAuthError,
   isEndpointMissing,
   startBankConnection,
   startGoogleConnection,
@@ -208,6 +208,22 @@ export function emptyHubStates(): HubStates {
   };
 }
 
+/** The request failed before it was sent: there is no usable
+    session token (the API layer converts the pre-fetch
+    AuthSessionError into ApiError code "auth_session"). The UI
+    shows the calm sign-in prompt for this — and only for this. */
+function isNoSessionError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "auth_session";
+}
+
+/** The backend actually answered HTTP 401 to a real token: the
+    server rejected the session. This is NOT "signed out" — the UI
+    must say the session was rejected and offer sign-out-and-back-in
+    + retry, never the sign-in prompt. */
+function isServerRejectedError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401 && error.code !== "auth_session";
+}
+
 /** Loads every app's state from its real status endpoint.
     `readFailed` is true only when every endpoint failed to answer —
     the UI then says the status could not be read, instead of guessing.
@@ -216,20 +232,30 @@ export function emptyHubStates(): HubStates {
     the UI then says the connections arrive with the next app update.
     `googleConfigured` is true only when the Google connector is set
     up on the server — the Connect button for Drive/Docs/Sheets must
-    not appear before that, or it could only fail with a 503. */
+    not appear before that, or it could only fail with a 503.
+    `noSession` vs `serverRejected` are deliberately separate: a
+    missing local token is not the same as the server rejecting a
+    real JWT, and the UI must never show "sign in" to a user who
+    already signed in. `unauthenticated` is kept only as the OR of
+    the two, for older callers — new code reads the split flags. */
 export async function loadHubStatuses(): Promise<{
   states: HubStates;
   readFailed: boolean;
   outdated: boolean;
-  /** At least one status endpoint failed with 401 / no session —
-      the UI shows the calm sign-in prompt, not a red error. */
+  /** Deprecated alias for `noSession || serverRejected` — kept for
+      older callers. New code reads `noSession` / `serverRejected`. */
   unauthenticated: boolean;
+  /** At least one status endpoint failed pre-fetch: no usable token. */
+  noSession: boolean;
+  /** At least one status endpoint was answered HTTP 401 by the server. */
+  serverRejected: boolean;
   googleConfigured: boolean;
 }> {
   const next = emptyHubStates();
   let failures = 0;
   let endpointMissing = false;
-  let unauthenticated = false;
+  let noSession = false;
+  let serverRejected = false;
   let googleConfigured = false;
 
   // Google — one account, per-scope truth. Base connect grants Gmail +
@@ -254,7 +280,8 @@ export async function loadHubStatuses(): Promise<{
     // Not signed in (or the backend is unreachable): stay "unknown".
     failures += 1;
     if (isEndpointMissing(error)) endpointMissing = true;
-    if (isAuthError(error)) unauthenticated = true;
+    if (isNoSessionError(error)) noSession = true;
+    if (isServerRejectedError(error)) serverRejected = true;
   }
 
   try {
@@ -264,7 +291,8 @@ export async function loadHubStatuses(): Promise<{
     // keep "unknown"
     failures += 1;
     if (isEndpointMissing(error)) endpointMissing = true;
-    if (isAuthError(error)) unauthenticated = true;
+    if (isNoSessionError(error)) noSession = true;
+    if (isServerRejectedError(error)) serverRejected = true;
   }
 
   try {
@@ -278,7 +306,8 @@ export async function loadHubStatuses(): Promise<{
     // keep "unknown"
     failures += 1;
     if (isEndpointMissing(error)) endpointMissing = true;
-    if (isAuthError(error)) unauthenticated = true;
+    if (isNoSessionError(error)) noSession = true;
+    if (isServerRejectedError(error)) serverRejected = true;
   }
 
   try {
@@ -292,14 +321,17 @@ export async function loadHubStatuses(): Promise<{
     // keep "unknown"
     failures += 1;
     if (isEndpointMissing(error)) endpointMissing = true;
-    if (isAuthError(error)) unauthenticated = true;
+    if (isNoSessionError(error)) noSession = true;
+    if (isServerRejectedError(error)) serverRejected = true;
   }
 
   return {
     states: next,
     readFailed: failures === 4,
     outdated: failures === 4 && endpointMissing,
-    unauthenticated,
+    unauthenticated: noSession || serverRejected,
+    noSession,
+    serverRejected,
     googleConfigured,
   };
 }

@@ -48,8 +48,9 @@
  * needs no mirror).
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
+import { SignInButton } from "@clerk/react";
 import { Browser } from "@capacitor/browser";
 
 import ActionRadarCard, { type RadarFilter } from "./ActionRadarCard";
@@ -57,6 +58,11 @@ import { BrandIcon } from "./BrandIcons";
 import DelegatedWork from "./DelegatedWork";
 import { Button } from "./ui/button";
 import { SignInPrompt } from "./Glass";
+import {
+  ClerkSignInState,
+  NO_CLERK_STATE,
+  clerkConfigured,
+} from "./clerkSignInState";
 import { copy } from "../lib/copy";
 import { dashText } from "../lib/dashboardCopy";
 import type { ContextSuggestion } from "./ContextualSuggestions";
@@ -324,6 +330,15 @@ export function QuickToolsBody({
   );
 }
 
+function LockIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" strokeWidth="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
 /** Card 4 body: Gmail / Calendar / Drive connection pills with
     subtle status dots, the OAuth connect entry, and the
     Continue-from-Memory quick-resume pills. States come from the
@@ -335,31 +350,52 @@ export function QuickToolsBody({
     only when its real state says so. Above the pills, a node graph
     draws the same four apps as nodes around an EchoMind hub, edges
     in gold, status dots from the same states. */
-export function ConnectedContextBody({
+export function ConnectedContextBodyInner({
   locale,
   suggestions,
   onPickSuggestion,
+  clerk,
 }: {
   locale: Locale;
   suggestions: ContextSuggestion[];
   onPickSuggestion: (item: ContextSuggestion) => void;
+  /** Real Clerk sign-in state — the only source of signed-in truth. */
+  clerk: ClerkSignInState;
 }) {
   const t = copy[locale];
   const dash = dashText(locale);
   const [states, setStates] = useState<Record<HubAppId, HubState>>(emptyHubStates);
   const [googleConfigured, setGoogleConfigured] = useState(false);
+  const [readFailed, setReadFailed] = useState(false);
+  const [serverRejected, setServerRejected] = useState(false);
   const [selectedId, setSelectedId] = useState<HubAppId | null>(null);
   const [connectingId, setConnectingId] = useState<HubAppId | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
 
+  /** Clerk is the only source of sign-in truth — never the load
+      result. While Clerk is still resolving, everything is inert. */
+  const clerkLoading = clerk.configured && !clerk.isLoaded;
+  const signedOut = clerk.isLoaded && !clerk.isSignedIn;
+
   const load = useCallback(async () => {
-    const { states: next, googleConfigured: configured } = await loadHubStatuses();
+    // Signed out (or Clerk still loading): nothing to load, and no
+    // failure to report — the prompt comes from Clerk state.
+    if (!clerk.isLoaded || !clerk.isSignedIn) return;
+    const {
+      states: next,
+      readFailed: failed,
+      serverRejected: rejected,
+      googleConfigured: configured,
+    } = await loadHubStatuses();
     setStates(next);
     setGoogleConfigured(configured);
-  }, []);
+    setReadFailed(failed);
+    setServerRejected(rejected);
+  }, [clerk.isLoaded, clerk.isSignedIn]);
 
-  /* No manual Refresh: status revalidates itself. */
-  useLiveRefresh(load, { intervalMs: 30_000 });
+  /* No manual Refresh: status revalidates itself — only while
+     signed in. Flipping to signed-in re-runs the effect and loads. */
+  useLiveRefresh(load, { intervalMs: 30_000, enabled: clerk.isLoaded && clerk.isSignedIn });
 
   const shown = HUB_APPS.filter(
     (app) =>
@@ -412,6 +448,31 @@ export function ConnectedContextBody({
     }
   };
 
+  /* Locked while signed out: faded, a lock badge, and the tap opens
+     the Clerk sign-in modal instead of selecting. A literal
+     `disabled` would swallow that tap, so the lock is aria-disabled
+     + visual + no select handler; the SignInButton wrapper supplies
+     the tap. Without a Clerk key there is no modal to open, so the
+     tile is truly disabled. While Clerk is still loading the tiles
+     are inert skeletons. */
+  const wrapForSignIn = (key: string, tile: ReactElement) =>
+    clerk.configured && signedOut ? (
+      <SignInButton key={key} mode="modal">
+        {tile}
+      </SignInButton>
+    ) : (
+      tile
+    );
+  const selectProps = (app: HubApp, isSelected: boolean) =>
+    clerk.isSignedIn
+      ? {
+          onClick: () => {
+            setSelectedId(isSelected ? null : app.id);
+            setConnectError(null);
+          },
+        }
+      : {};
+
   return (
     <div className="px-4 pb-4">
       {/* Node graph: the four real apps as nodes around the EchoMind
@@ -440,24 +501,28 @@ export function ConnectedContextBody({
             "left-2 bottom-2",
             "right-2 bottom-2",
           ][i] ?? "left-2 top-2";
-          return (
+          return wrapForSignIn(
+            app.id,
             <button
               key={app.id}
               type="button"
-              onClick={() => {
-                setSelectedId(isSelected ? null : app.id);
-                setConnectError(null);
-              }}
+              {...selectProps(app, isSelected)}
+              disabled={clerkLoading || !clerk.configured}
+              aria-disabled={signedOut || clerkLoading}
               aria-pressed={isSelected}
-              aria-label={`${app.label[locale]} — ${stateLabel(state)}`}
+              aria-label={`${app.label[locale]} — ${signedOut ? t.hubSignInToSee : stateLabel(state)}`}
               className={`echomind-graph-node absolute ${pos} flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-semibold text-ink-soft ${
                 isSelected ? "ring-2 ring-gold/70" : ""
-              }`}
+              } ${signedOut || clerkLoading ? "opacity-40" : ""} ${clerkLoading ? "animate-pulse" : ""}`}
             >
               <BrandIcon id={app.icon} className="h-4 w-4 shrink-0" />
               <span className="max-w-[4.5rem] truncate">{app.label[locale]}</span>
-              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotTone(state)}`} />
-            </button>
+              {signedOut ? (
+                <LockIcon className="h-3 w-3 shrink-0 text-gold" />
+              ) : (
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotTone(state)}`} />
+              )}
+            </button>,
           );
         })}
       </div>
@@ -467,29 +532,61 @@ export function ConnectedContextBody({
         {shown.map((app) => {
           const state = states[app.id];
           const isSelected = selectedId === app.id;
-          return (
+          return wrapForSignIn(
+            app.id,
             <button
               key={app.id}
               type="button"
-              onClick={() => {
-                setSelectedId(isSelected ? null : app.id);
-                setConnectError(null);
-              }}
+              {...selectProps(app, isSelected)}
+              disabled={clerkLoading || !clerk.configured}
+              aria-disabled={signedOut || clerkLoading}
               aria-pressed={isSelected}
-              aria-label={`${app.label[locale]} — ${stateLabel(state)}`}
+              aria-label={`${app.label[locale]} — ${signedOut ? t.hubSignInToSee : stateLabel(state)}`}
               className={`echomind-embossed flex min-h-11 items-center gap-2 rounded-full px-3.5 text-xs font-semibold text-ink-soft ${
                 isSelected ? "ring-2 ring-gold/70" : ""
-              }`}
+              } ${signedOut || clerkLoading ? "opacity-40" : ""} ${clerkLoading ? "animate-pulse" : ""}`}
             >
               <BrandIcon id={app.icon} className="h-4 w-4 shrink-0" />
               {app.label[locale]}
-              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotTone(state)}`} />
-            </button>
+              {signedOut ? (
+                <LockIcon className="h-3 w-3 shrink-0 text-gold" />
+              ) : (
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${dotTone(state)}`} />
+              )}
+            </button>,
           );
         })}
       </div>
 
-      {selected && selectedState ? (
+      {signedOut ? (
+        <SignInPrompt locale={locale} message={t.signInPrompt} />
+      ) : readFailed && serverRejected ? (
+        <div
+          role="alert"
+          className="mt-3 w-full min-w-0 rounded-2xl border border-red-400/25 bg-red-400/[0.06] px-3 py-2.5"
+        >
+          <p className="w-full text-xs leading-relaxed text-ink-soft [overflow-wrap:break-word]">
+            {t.hubSessionRejected}
+          </p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-2 min-h-10 rounded-full border border-white/[0.09] px-4 text-xs font-semibold text-ink-soft hover:text-gold"
+          >
+            {t.retryAction}
+          </button>
+        </div>
+      ) : readFailed ? (
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-3 min-h-10 rounded-full border border-white/[0.09] px-4 text-xs font-semibold text-ink-soft hover:text-gold"
+        >
+          {t.retryAction}
+        </button>
+      ) : null}
+
+      {clerk.isSignedIn && selected && selectedState ? (
         <div className="mt-3 rounded-2xl border border-white/[0.09] bg-white/[0.04] px-3 py-2.5">
           <p className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="min-w-0 flex-1 text-xs font-semibold text-ink [overflow-wrap:break-word]">
@@ -536,9 +633,13 @@ export function ConnectedContextBody({
         </div>
       ) : (
         <p className="mt-2.5 text-xs text-muted">
-          {locale === "fa"
-            ? "روی یک اتصال بزن تا ببینی چه چیزی را تغذیه می‌کند."
-            : "Tap a connection to see what it powers."}
+          {signedOut
+            ? locale === "fa"
+              ? "برای دیدن وضعیت هر اتصال، اول وارد شوید."
+              : "Sign in to see what each connection powers."
+            : locale === "fa"
+              ? "روی یک اتصال بزن تا ببینی چه چیزی را تغذیه می‌کند."
+              : "Tap a connection to see what it powers."}
         </p>
       )}
 
@@ -562,6 +663,43 @@ export function ConnectedContextBody({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Public entry point — same props as before. `useAuth()` throws
+    without a ClerkProvider, and ClerkRoot renders children without
+    one when the build has no Clerk key, so the gate only mounts
+    when a key is present. */
+export function ConnectedContextBody({
+  locale,
+  suggestions,
+  onPickSuggestion,
+}: {
+  locale: Locale;
+  suggestions: ContextSuggestion[];
+  onPickSuggestion: (item: ContextSuggestion) => void;
+}) {
+  if (!clerkConfigured()) {
+    return (
+      <ConnectedContextBodyInner
+        locale={locale}
+        suggestions={suggestions}
+        onPickSuggestion={onPickSuggestion}
+        clerk={NO_CLERK_STATE}
+      />
+    );
+  }
+  return (
+    <ClerkSignInState>
+      {(clerk) => (
+        <ConnectedContextBodyInner
+          locale={locale}
+          suggestions={suggestions}
+          onPickSuggestion={onPickSuggestion}
+          clerk={clerk}
+        />
+      )}
+    </ClerkSignInState>
   );
 }
 

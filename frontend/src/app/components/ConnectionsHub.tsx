@@ -25,10 +25,16 @@
 
 import { useCallback, useState } from "react";
 
+import { SignInButton } from "@clerk/react";
 import { Browser } from "@capacitor/browser";
 
 import { copy } from "../lib/copy";
 import { BrandIcon } from "./BrandIcons";
+import {
+  ClerkSignInState,
+  NO_CLERK_STATE,
+  clerkConfigured,
+} from "./clerkSignInState";
 import { Button } from "./ui/button";
 import { SignInPrompt, StatusDot } from "./Glass";
 import { useLiveRefresh } from "../hooks/useLiveRefresh";
@@ -60,41 +66,66 @@ function stateLabel(state: HubState, locale: Locale): string {
   }
 }
 
-export default function ConnectionsHub({
+function LockIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden className={className}>
+      <rect x="5" y="11" width="14" height="9" rx="2" stroke="currentColor" strokeWidth="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" strokeWidth="2" />
+    </svg>
+  );
+}
+
+function ConnectionsHubBody({
   locale,
   snapshot,
+  clerk,
 }: {
   locale: Locale;
   /** Life Graph snapshot for the LIVE WORKSPACE counters. */
   snapshot: LifeSnapshot | null;
+  /** Real Clerk sign-in state — the only source of signed-in truth. */
+  clerk: ClerkSignInState;
 }) {
   const t = copy[locale];
   const [states, setStates] = useState<Record<HubAppId, HubState>>(emptyHubStates);
   const [googleConfigured, setGoogleConfigured] = useState(false);
   const [readFailed, setReadFailed] = useState(false);
   const [outdated, setOutdated] = useState(false);
-  const [unauthenticated, setUnauthenticated] = useState(false);
+  const [serverRejected, setServerRejected] = useState(false);
+  /** True only after a load answered successfully — the "N apps
+      synced" pill must never show a count before that. */
+  const [loadedOk, setLoadedOk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
 
+  /** Clerk is the only source of sign-in truth — never the load
+      result. While Clerk is still resolving, everything is inert. */
+  const clerkLoading = clerk.configured && !clerk.isLoaded;
+  const signedOut = clerk.isLoaded && !clerk.isSignedIn;
+
   const load = useCallback(async () => {
+    // Signed out (or Clerk still loading): there is nothing to load
+    // and no failure to report — the prompt comes from Clerk state.
+    if (!clerk.isLoaded || !clerk.isSignedIn) return;
     const {
       states: next,
       readFailed: failed,
       outdated: old,
-      unauthenticated: noSession,
+      serverRejected: rejected,
       googleConfigured: configured,
     } = await loadHubStatuses();
     setStates(next);
     setGoogleConfigured(configured);
     setReadFailed(failed);
     setOutdated(old);
-    setUnauthenticated(noSession);
-  }, []);
+    setServerRejected(rejected);
+    setLoadedOk(!failed);
+  }, [clerk.isLoaded, clerk.isSignedIn]);
 
-  /* No manual Refresh: status revalidates itself. */
-  useLiveRefresh(load, { intervalMs: 30_000 });
+  /* No manual Refresh: status revalidates itself — only while
+     signed in. Flipping to signed-in re-runs the effect and loads. */
+  useLiveRefresh(load, { intervalMs: 30_000, enabled: clerk.isLoaded && clerk.isSignedIn });
 
   const connectedCount = HUB_APPS.filter((app) => states[app.id] === "connected").length;
   const selectedApp = HUB_APPS.find((app) => app.id === selected) ?? null;
@@ -136,11 +167,21 @@ export default function ConnectionsHub({
         <p className="echomind-meta min-w-0 flex-1 text-gold [overflow-wrap:break-word]">
           {locale === "fa" ? "اتصال‌های فعال" : "Active connections"}
         </p>
-        <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-          {locale === "fa"
-            ? `${connectedCount} برنامه همگام شد`
-            : `${connectedCount} app${connectedCount === 1 ? "" : "s"} synced`}
-        </span>
+        {clerkLoading ? (
+          <span className="shrink-0 animate-pulse whitespace-nowrap rounded-full border border-white/[0.09] bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-muted">
+            {t.hubLoadingConnections}
+          </span>
+        ) : signedOut ? (
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-gold/30 bg-gold/[0.06] px-2.5 py-1 text-[11px] font-semibold text-gold">
+            {t.hubSignInToSee}
+          </span>
+        ) : loadedOk ? (
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+            {locale === "fa"
+              ? `${connectedCount} برنامه همگام شد`
+              : `${connectedCount} app${connectedCount === 1 ? "" : "s"} synced`}
+          </span>
+        ) : null}
       </div>
 
       {/* Icon node grid — 4 columns, all 8 apps visible at once. The
@@ -151,19 +192,40 @@ export default function ConnectionsHub({
         {HUB_APPS.map((app) => {
           const state = states[app.id];
           const isSelected = selected === app.id;
-          return (
+          /* Locked while signed out: faded, a lock badge, and the tap
+             opens the Clerk sign-in modal instead of selecting. A
+             literal `disabled` would swallow that tap, so the lock
+             is aria-disabled + visual + no select handler; the
+             SignInButton wrapper supplies the tap. Without a Clerk
+             key there is no modal to open, so the tile is truly
+             disabled. While Clerk is still loading the tiles are
+             inert skeletons. */
+          const tile = (
             <button
               key={app.id}
               type="button"
-              onClick={() => setSelected(app.id === selected ? null : app.id)}
+              onClick={
+                clerk.isSignedIn
+                  ? () => setSelected(app.id === selected ? null : app.id)
+                  : undefined
+              }
+              disabled={clerkLoading || !clerk.configured}
+              aria-disabled={signedOut || clerkLoading}
               aria-pressed={isSelected}
-              aria-label={`${app.label[locale]} — ${stateLabel(state, locale)}`}
+              aria-label={`${app.label[locale]} — ${signedOut ? t.hubSignInToSee : stateLabel(state, locale)}`}
               className={`echomind-medallion relative flex h-14 w-full min-w-0 items-center justify-center rounded-2xl ${
                 isSelected ? "ring-2 ring-gold/70" : ""
-              }`}
+              } ${signedOut || clerkLoading ? "opacity-40" : ""} ${clerkLoading ? "animate-pulse" : ""}`}
             >
               <BrandIcon id={app.icon} className="h-7 w-7" />
-              {state === "connected" ? (
+              {signedOut ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-gold text-obsidian"
+                >
+                  <LockIcon className="h-2.5 w-2.5" />
+                </span>
+              ) : state === "connected" ? (
                 <span
                   aria-hidden="true"
                   className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-obsidian bg-emerald-400"
@@ -178,6 +240,13 @@ export default function ConnectionsHub({
               ) : null}
             </button>
           );
+          return clerk.configured && signedOut ? (
+            <SignInButton key={app.id} mode="modal">
+              {tile}
+            </SignInButton>
+          ) : (
+            tile
+          );
         })}
       </div>
 
@@ -187,8 +256,24 @@ export default function ConnectionsHub({
             ? "اتصال‌ها با به‌روزرسانی بعدی برنامه می‌آیند — سرور هنوز نسخهٔ قدیمی را اجرا می‌کند."
             : "Connections arrive with the next app update — the server still runs the older version."}
         </p>
-      ) : readFailed && unauthenticated ? (
+      ) : signedOut ? (
         <SignInPrompt locale={locale} message={t.signInPrompt} />
+      ) : readFailed && serverRejected ? (
+        <div
+          role="alert"
+          className="mt-3 w-full min-w-0 rounded-2xl border border-red-400/25 bg-red-400/[0.06] px-3 py-2.5"
+        >
+          <p className="w-full text-xs leading-relaxed text-ink-soft [overflow-wrap:break-word]">
+            {t.hubSessionRejected}
+          </p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="mt-2 min-h-10 rounded-full border border-white/[0.09] px-4 text-xs font-semibold text-ink-soft hover:text-gold"
+          >
+            {t.retryAction}
+          </button>
+        </div>
       ) : readFailed ? (
         <button
           type="button"
@@ -199,7 +284,7 @@ export default function ConnectionsHub({
         </button>
       ) : null}
 
-      {selectedApp && selectedState ? (
+      {clerk.isSignedIn && selectedApp && selectedState ? (
         <div className="mt-2 w-full min-w-0 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 py-2">
           <p className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="echomind-num-mono shrink-0 text-[11px] text-gold">
@@ -245,9 +330,13 @@ export default function ConnectionsHub({
         </div>
       ) : (
         <p className="mt-2 text-xs text-muted">
-          {locale === "fa"
-            ? "روی یک برنامه بزن تا ببینی چه چیزی را تغذیه می‌کند."
-            : "Tap an app to see what it powers."}
+          {signedOut
+            ? locale === "fa"
+              ? "برای دیدن وضعیت هر برنامه، اول وارد شوید."
+              : "Sign in to see what each app powers."
+            : locale === "fa"
+              ? "روی یک برنامه بزن تا ببینی چه چیزی را تغذیه می‌کند."
+              : "Tap an app to see what it powers."}
         </p>
       )}
 
@@ -277,7 +366,7 @@ export default function ConnectionsHub({
               {locale === "fa" ? "فضای کاری متصل" : "Connected Workspace"}
             </p>
             <p className="echomind-num-mono shrink-0 text-sm text-gold">
-              {connectedCount}/{HUB_APPS.length}
+              {loadedOk ? `${connectedCount}/${HUB_APPS.length}` : `—/${HUB_APPS.length}`}
             </p>
           </div>
         </div>
@@ -299,5 +388,26 @@ export default function ConnectionsHub({
         </p>
       </div>
     </section>
+  );
+}
+
+export default function ConnectionsHub({
+  locale,
+  snapshot,
+}: {
+  locale: Locale;
+  /** Life Graph snapshot for the LIVE WORKSPACE counters. */
+  snapshot: LifeSnapshot | null;
+}) {
+  /* useAuth() throws without a ClerkProvider, and ClerkRoot renders
+     children without one when the build has no Clerk key — so the
+     gate only mounts when a key is present. */
+  if (!clerkConfigured()) {
+    return <ConnectionsHubBody locale={locale} snapshot={snapshot} clerk={NO_CLERK_STATE} />;
+  }
+  return (
+    <ClerkSignInState>
+      {(clerk) => <ConnectionsHubBody locale={locale} snapshot={snapshot} clerk={clerk} />}
+    </ClerkSignInState>
   );
 }

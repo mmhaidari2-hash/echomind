@@ -88,6 +88,10 @@ export const copy = {
     openAppUnavailable:
       "I can only open apps from the phone app, not from the browser.",
     signInPrompt: "Sign in to sync live connections",
+    hubSignInToSee: "Sign in to see",
+    hubSessionRejected:
+      "Signed in, but the server rejected the session — sign out and back in",
+    hubLoadingConnections: "Loading connections…",
     providersSignIn: "Sign in to configure model providers",
     hubSignIn: "Sign in to see the command hub",
     signInSetupNote:
@@ -288,6 +292,10 @@ export const copy = {
     openAppUnavailable:
       "اپ‌ها رو فقط از برنامهٔ گوشی می‌تونم باز کنم، نه از مرورگر.",
     signInPrompt: "برای همگام‌سازی اتصالات زنده وارد شوید",
+    hubSignInToSee: "برای دیدن وارد شوید",
+    hubSessionRejected:
+      "وارد شده‌اید، اما سرور نشست را رد کرد — خارج شوید و دوباره وارد شوید",
+    hubLoadingConnections: "در حال بارگذاری اتصال‌ها…",
     providersSignIn: "برای تنظیم ارائه‌دهندگان مدل وارد شوید",
     hubSignIn: "برای دیدن هاب فرمان وارد شوید",
     signInSetupNote:
