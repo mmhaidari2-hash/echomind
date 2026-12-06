@@ -17,8 +17,11 @@ Rules:
   and that connector is not connected/configured -> a reply naming the
   connector, "connect it first", and where (the hub's Connect / Request
   access action);
-- an open-ended message that needs the model while Gemini is unconfigured
-  -> a reply with the exact 2 steps to set the Gemini key;
+- an open-ended message that needs the model while no model is connected
+  -> an honest reply that no model is connected yet. Mahdi's rule (6 Dec
+  2026 phone test): NO Gemini key is ever asked for — model keys live
+  server-side only and are never the user's job, so this reply carries
+  NO key-creation instructions, no links, no hosting steps;
 - a status check that raises is treated as unknown and the guidance is
   skipped (fail open to the existing behaviour) — a broken status read
   must never block the chat.
@@ -156,10 +159,10 @@ _MESSAGES: dict[str, dict[str, dict[str, str]]] = {
             "fa": "بانک هنوز راه‌اندازی نشده — اول باید یک حساب TrueLayer ساخته شود (client ID و secret)؛ تا آن ساخته نشود نمی‌توانم به بانکت وصل شوم.",
         },
     },
-    "gemini": {
-        "missing_key": {
-            "en": "I can't answer open questions yet — the Gemini key isn't set. Two steps, both free: 1. Go to aistudio.google.com/apikey, sign in with your Google account and press Create API key. 2. In Railway, open the echomind-production service, go to Variables, add GEMINI_API_KEY and press Save. The server restarts itself — then ask me again.",
-            "fa": "هنوز نمی‌توانم به سوال‌های باز جواب بدهم — کلید Gemini گذاشته نشده. دو قدم، هر دو رایگان: ۱. به aistudio.google.com/apikey برو، با حساب گوگلت وارد شو و «Create API key» را بزن. ۲. در Railway سرویس echomind-production را باز کن، به Variables برو، GEMINI_API_KEY را اضافه کن و Save را بزن. سرور خودش ری‌استارت می‌شود — بعد دوباره بپرس.",
+    "model": {
+        "not_connected": {
+            "en": "I can't answer open questions yet — no model is connected. I can still open your apps and answer the things my built-in engines know; ask me one of those.",
+            "fa": "هنوز نمی‌توانم به سوال‌های باز جواب بدهم — مدل وصل نیست. اپ‌هات رو می‌تونم باز کنم و به چیزهایی که موتورهای داخلی‌ام بلدن جواب بدم؛ یکی از اونا رو بپرس.",
         },
     },
 }
@@ -299,7 +302,7 @@ def guidance_for_message(
     """The guidance reply for this message, or None when nothing is
     missing and the message may go to the model as normal.
 
-    Order: a missing connector the message needs beats the missing key,
+    Order: a missing connector the message needs beats the missing model,
     because the connector is the specific thing the message is about.
     """
     reply_lang = _reply_lang(message, lang)
@@ -316,5 +319,5 @@ def guidance_for_message(
     except Exception:
         configured = False
     if not configured:
-        return _reply("gemini", "missing_key", reply_lang, None, conversation_id, pillar)
+        return _reply("model", "not_connected", reply_lang, None, conversation_id, pillar)
     return None
