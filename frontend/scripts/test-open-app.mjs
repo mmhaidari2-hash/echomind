@@ -203,6 +203,34 @@ for (const [text, appId] of faFlexible) {
   });
 }
 
+// ---- parser: fix 6 Dec 2026 — typos, «منو», question form ----
+// Mahdi's phone test: «ایمل منو باز کن» (typo of «ایمیل») was not
+// recognised, and «می‌تونی جیمیل منو باز کنی» fell through to chat.
+// The synonym table, the «منو» qualifier, the question form and a
+// narrow edit-distance step must open Gmail for all of these.
+const faPhoneTest20261206 = [
+  ["ایمل منو باز کن", "gmail"],
+  ["ایمیل منو باز کن", "gmail"],
+  ["ایمل رو باز کن", "gmail"],
+  ["می‌تونی جیمیل منو باز کنی", "gmail"],
+  ["میتونی ایمل رو باز کنی", "gmail"],
+  ["می‌تونی ایمیلم رو باز کنی؟", "gmail"],
+  ["جیمیل رو بازش کن", "gmail"],
+  ["اینستا رو باز کنی", "instagram"],
+  ["جمیل رو باز کن", "gmail"],
+  ["اینستاگرم رو باز کن", "instagram"],
+  ["can you open gmail", "gmail"],
+  ["can you open my email", "gmail"],
+];
+for (const [text, appId] of faPhoneTest20261206) {
+  await check(`phone-test 2026-12-06 "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
 // ---- parser: unknown apps ----
 await check('FA "آخرین فایل رو باز کن" -> unknown "فایل"', () => {
   assert.deepEqual(parseOpenAppCommand("آخرین فایل رو باز کن"), {
@@ -230,6 +258,9 @@ const notCommands = [
   "open the drive to the airport",
   "I want to open instagram",
   "اینستاگرام چیه؟",
+  "می‌تونی برام یه شعر بگی",
+  "می‌تونی جیمیل منو چک کنی",
+  "ایمل چیه",
   "open the document for my claim",
   "",
   "   ",

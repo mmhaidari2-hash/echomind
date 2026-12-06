@@ -59,7 +59,7 @@ def voice_readiness() -> dict[str, object]:
             "id": "gemini_tts",
             "configured": gemini,
             "implemented": True,
-            "note": "Gemini-TTS, fa-IR in preview, 30 voices. Same key as chat." if gemini else "Needs Mahdi's Gemini API key (same key as chat).",
+            "note": "Gemini-TTS, fa-IR in preview, 30 voices. Same key as chat." if gemini else "No model is connected on the server.",
         },
         {
             "id": "azure",
@@ -135,7 +135,7 @@ def pcm_to_wav(pcm: bytes, sample_rate: int = _SAMPLE_RATE) -> bytes:
 def synthesize_gemini(text: str, voice: str = _TTS_VOICE, *, _urlopen=None) -> bytes:
     """Synthesize Persian (or English) speech via Gemini-TTS. Returns WAV bytes."""
     if not gemini_configured():
-        raise VoiceUnavailableError("Gemini-TTS is not configured: Mahdi's Gemini API key is needed")
+        raise VoiceUnavailableError("Gemini-TTS is not configured: no model is connected on the server")
     opener = _urlopen or urlopen
     url = f"{_TTS_API_ROOT}/{quote(_TTS_MODEL, safe='-_.')}:generateContent?key={settings.GEMINI_API_KEY.strip()}"
     body = json.dumps(build_tts_request(text, voice)).encode("utf-8")
@@ -158,6 +158,6 @@ def synthesize(text: str, locale: str = "en") -> tuple[bytes, str]:
     if readiness["selected"] == "gemini_tts":
         return synthesize_gemini(text), "audio/wav"
     raise VoiceUnavailableError(
-        "No natural voice is configured. Add Mahdi's Gemini API key for Gemini-TTS "
-        "(fa-IR, preview), or wire Azure Dilara/Farid. The device voice is the fallback."
+        "No natural voice is configured — no model is connected on the "
+        "server. The device voice is the fallback."
     )

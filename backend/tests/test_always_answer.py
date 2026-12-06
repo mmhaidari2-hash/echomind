@@ -1,11 +1,13 @@
 """Always-answer rule: EchoMind must ALWAYS answer, naming what is missing.
 
 When a message needs a connector that is not connected/configured, or
-needs the model while the Gemini key is missing, the reply must say so in
-the user's language, name the missing thing, and say what to do — instead
-of calling the LLM or returning a generic error. These tests assert the
-reply text names the missing thing and the fix step, and that no LLM call
-is attempted in those cases.
+needs the model while no model is connected, the reply must say so in
+the user's language and name the missing thing — instead of calling
+the LLM or returning a generic error. Mahdi's rule (6 Dec 2026): the
+no-model reply must NEVER instruct creating a Gemini key or setting
+hosting variables; model keys live server-side only. These tests
+assert the reply text names the missing thing, carries no key
+instructions, and that no LLM call is attempted in those cases.
 """
 
 import json
@@ -80,13 +82,13 @@ def test_instagram_not_set_up_names_the_setup(monkeypatch) -> None:
     assert "Meta app" in reply.message
 
 
-def test_instagram_connected_falls_through_to_gemini_guidance(monkeypatch) -> None:
+def test_instagram_connected_falls_through_to_no_model_guidance(monkeypatch) -> None:
     monkeypatch.setattr(pillars, "generate_with_memory", _no_llm)
     monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
     _set_status(monkeypatch, "instagram_connector", {"configured": True, "connected": True, "username": "oldembermusic"})
     reply = _chat("user-a", "برو تو اینستاگرام آخرین چیزمو نگاه کن")
-    assert "Gemini" in reply.message
-    assert "aistudio.google.com/apikey" in reply.message
+    assert "مدل وصل نیست" in reply.message
+    assert "aistudio" not in reply.message
 
 
 # --- Google-scope connectors ------------------------------------------
@@ -128,17 +130,57 @@ def test_bank_not_set_up_names_truelayer(monkeypatch) -> None:
     assert "TrueLayer" in reply.message
 
 
-# --- missing Gemini key -------------------------------------------------
+# --- no model connected -------------------------------------------------
 
-def test_open_ended_without_gemini_key_gives_the_two_steps(monkeypatch) -> None:
+# Mahdi's rule (6 Dec 2026 phone test): when no model is connected the
+# reply says so honestly and NEVER instructs creating a Gemini key,
+# opening aistudio, or setting Railway variables. Keys are server-side
+# only and never the user's job.
+_FORBIDDEN_IN_NO_MODEL_REPLY = (
+    "aistudio",
+    "Railway",
+    "GEMINI_API_KEY",
+    "Create API key",
+    "کلید",
+)
+
+
+def test_open_ended_without_model_says_so_honestly(monkeypatch) -> None:
     monkeypatch.setattr(pillars, "generate_with_memory", _no_llm)
     monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
     reply = _chat("user-a", "برام یه شعر بگو")
     assert reply.engine == "guidance"
-    assert "Gemini" in reply.message
-    assert "aistudio.google.com/apikey" in reply.message
-    assert "GEMINI_API_KEY" in reply.message
-    assert "echomind-production" in reply.message
+    assert reply.message == (
+        "هنوز نمی‌توانم به سوال‌های باز جواب بدهم — مدل وصل نیست. "
+        "اپ‌هات رو می‌تونم باز کنم و به چیزهایی که موتورهای داخلی‌ام بلدن "
+        "جواب بدم؛ یکی از اونا رو بپرس."
+    )
+    for forbidden in _FORBIDDEN_IN_NO_MODEL_REPLY:
+        assert forbidden not in reply.message
+
+
+def test_open_gmail_question_gets_honest_no_model_reply(monkeypatch) -> None:
+    # The exact phrase from Mahdi's 6 Dec phone test. The app's local
+    # open-app parser opens Gmail for this; if it ever reaches chat,
+    # the reply must still be the honest no-model message, with no
+    # key instructions.
+    monkeypatch.setattr(pillars, "generate_with_memory", _no_llm)
+    monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
+    reply = _chat("user-a", "می‌تونی جیمیل منو باز کنی")
+    assert reply.engine == "guidance"
+    assert "مدل وصل نیست" in reply.message
+    for forbidden in _FORBIDDEN_IN_NO_MODEL_REPLY:
+        assert forbidden not in reply.message
+
+
+def test_no_model_message_has_no_key_instructions_in_either_language() -> None:
+    texts = guidance._MESSAGES["model"]["not_connected"]
+    assert "no model is connected" in texts["en"]
+    assert "مدل وصل نیست" in texts["fa"]
+    for text in texts.values():
+        for forbidden in _FORBIDDEN_IN_NO_MODEL_REPLY:
+            assert forbidden not in text
+    assert "key" not in texts["en"].lower()
 
 
 def test_english_message_gets_english_guidance(monkeypatch) -> None:
@@ -209,7 +251,7 @@ def test_stream_instagram_guidance_renders_as_sse(monkeypatch) -> None:
     assert meta["conversation_id"]
 
 
-def test_stream_open_ended_without_key_gets_guidance_not_503(monkeypatch) -> None:
+def test_stream_open_ended_without_model_gets_guidance_not_503(monkeypatch) -> None:
     monkeypatch.setattr(chat_module, "stream_text", _no_llm)
     monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
     response = client.post(
@@ -219,8 +261,9 @@ def test_stream_open_ended_without_key_gets_guidance_not_503(monkeypatch) -> Non
     assert response.status_code == 200
     events = _parse_sse(response.text)
     delta = next(data for event, data in events if event == "delta")
-    assert "Gemini" in delta["text"]
-    assert "aistudio.google.com/apikey" in delta["text"]
+    assert "مدل وصل نیست" in delta["text"]
+    assert "aistudio" not in delta["text"]
+    assert "Railway" not in delta["text"]
 
 
 def test_stream_intent_reply_still_works_without_gemini(monkeypatch) -> None:
