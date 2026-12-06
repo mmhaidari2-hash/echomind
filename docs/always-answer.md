@@ -73,18 +73,26 @@ Checks, in order:
 - EN: "Banking isn't set up yet — a TrueLayer account (client ID and secret) has to be created first, so I can't connect to your bank until then."
 - FA: "بانک هنوز راه‌اندازی نشده — اول باید یک حساب TrueLayer ساخته شود (client ID و secret)؛ تا آن ساخته نشود نمی‌توانم به بانکت وصل شوم."
 
-**Gemini key missing (open-ended message)**
-- EN: "I can't answer open questions yet — the Gemini key isn't set. Two steps, both free: 1. Go to aistudio.google.com/apikey, sign in with your Google account and press Create API key. 2. In Railway, open the echomind-production service, go to Variables, add GEMINI_API_KEY and press Save. The server restarts itself — then ask me again."
-- FA: "هنوز نمی‌توانم به سوال‌های باز جواب بدهم — کلید Gemini گذاشته نشده. دو قدم، هر دو رایگان: ۱. به aistudio.google.com/apikey برو، با حساب گوگلت وارد شو و «Create API key» را بزن. ۲. در Railway سرویس echomind-production را باز کن، به Variables برو، GEMINI_API_KEY را اضافه کن و Save را بزن. سرور خودش ری‌استارت می‌شود — بعد دوباره بپرس."
+**No model connected (open-ended message)**
+- EN: "I can't answer open questions yet — no model is connected. I can still open your apps and answer the things my built-in engines know; ask me one of those."
+- FA: "هنوز نمی‌توانم به سوال‌های باز جواب بدهم — مدل وصل نیست. اپ‌هات رو می‌تونم باز کنم و به چیزهایی که موتورهای داخلی‌ام بلدن جواب بدم؛ یکی از اونا رو بپرس."
+
+Mahdi's rule (6 Dec 2026 phone test): this reply NEVER instructs
+creating a Gemini key, opening aistudio, or setting Railway
+variables. Model keys live server-side only and are never the
+user's job; with no model connected, the deterministic engines say
+so honestly and keep answering what they know.
 
 Replies are Persian when the user writes Persian, English otherwise
 (existing language detection; no new i18n system).
 
 ### Tests
 
-`backend/tests/test_always_answer.py` (16 tests): missing Instagram
+`backend/tests/test_always_answer.py`: missing Instagram
 (both states), YouTube scope / Google-disconnected, Drive scope, Bank
-setup, open-ended without a key (both languages), key-configured
+setup, open-ended with no model connected (exact honest message, no
+key instructions in either language, and Mahdi's 6 Dec phrase
+«می‌تونی جیمیل منو باز کنی»), key-configured
 skips guidance, configured-but-empty model falls through to the pack,
 stream SSE shape (meta + delta + done) for guidance and for an intent
 reply, and unauthenticated `/chat` still 401. Every guidance test
