@@ -154,8 +154,8 @@ def transcribe_audio(
     transcript — when the key is missing or the provider fails."""
     if not gemini_configured():
         raise TranscriptionUnavailableError(
-            "Gemini API key is not configured: Mahdi's Gemini API key is "
-            "needed for voice transcription (same key as chat)",
+            "Voice transcription is not available: no model is "
+            "connected on the server",
             code="gemini_key_missing",
         )
     if not audio:
