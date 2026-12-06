@@ -48,7 +48,7 @@ export const copy = {
         ends in a visible result, never silence. */
     transcribing: "Turning your voice into text…",
     transcribeKeyMissing:
-      "Voice transcription needs the Gemini key — it isn't set yet. Add GEMINI_API_KEY in Railway and try again.",
+      "Voice transcription isn't available yet — no model is connected. Type instead for now.",
     transcribeServerOld:
       "The server is still running the older version, so server transcription isn't available yet. Type for now — it arrives with the next server update.",
     transcribeServerBusy:
@@ -251,7 +251,7 @@ export const copy = {
         ends in a visible result, never silence. */
     transcribing: "در حال تبدیل صدا به متن…",
     transcribeKeyMissing:
-      "رونویسی صدا به کلید Gemini نیاز دارد — هنوز گذاشته نشده. در Railway کلید GEMINI_API_KEY را بگذار و دوباره تلاش کن.",
+      "رونویسی صدا هنوز در دسترس نیست — مدل وصل نیست. فعلاً تایپ کن.",
     transcribeServerOld:
       "سرور هنوز نسخهٔ قدیمی را اجرا می‌کند، پس رونویسی سرور هنوز در دسترس نیست. فعلاً تایپ کن — با به‌روزرسانی بعدی سرور می‌آید.",
     transcribeServerBusy:
