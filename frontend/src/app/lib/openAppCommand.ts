@@ -21,10 +21,12 @@
  *   as if it were a question. Only names of one or two words
  *   count as unknown; longer text is not an open command at all
  *   and falls through to chat;
- * - loose verbs (7 Dec 2026): `go to <name>`, «برو به» / «بریم»,
+ * - loose verbs (7 Dec 2026): `go to <name>`, `bring up <name>`,
+ *   `show me <name>`, `take me to <name>`, «برو به» / «بریم»,
  *   «بیار», «نشون بده», «ببرم» («منو ببر کروم»), «وارد شو» — the
- *   way people actually talk. These count only when the name
- *   matches a known app; «برو به خونه» is chat, never an error
+ *   way people actually talk, in English and Persian alike.
+ *   These count only when the name matches a known app; «برو به
+ *   خونه» and "take me to the airport" are chat, never an error
  *   and never a wrong open;
  * - the bare app name alone («کروم», «کروم منو», "chrome") opens
  *   the app — exact match only, so a question about the app
@@ -416,8 +418,10 @@ function extractName(normalized: string): ExtractedName | null {
     .replace(/^(?:می\s?تونی|می\s?تونید|می\s?توانی|می\s?توانید|میتونی|میتونید)\s+/, "")
     .replace(/^(?:can you|could you)\s+/, "");
   // --- strict verbs ---
-  // English: open|launch [the] <name> [app]
-  const en = text.match(/^(?:open|launch)\s+(?:the\s+)?(.+?)(?:\s+app)?$/);
+  // English: open|launch [up] [the] <name> [app]
+  const en = text.match(
+    /^(?:open|launch)\s+(?:up\s+)?(?:the\s+)?(.+?)(?:\s+app)?$/,
+  );
   if (en) return { name: en[1].trim(), loose: false };
   // Persian-script "open": اوپن <name> — the user says the English
   // verb with Persian letters (round 11: "اوپن اینستاگرام" was null).
@@ -434,9 +438,18 @@ function extractName(normalized: string): ExtractedName | null {
   const faBare = text.match(new RegExp(`^(.+?)\\s+${openVerb}$`));
   if (faBare) return { name: faBare[1].trim(), loose: false };
   // --- loose verbs (7 Dec 2026 — the way people actually talk) ---
-  // English: go to <name>
+  // English: go to <name>  /  bring up <name>  /  pull up <name>  /
+  // show me <name>  /  take me to <name> — colloquial English gets
+  // the same tolerance as colloquial Persian (English is the
+  // market, Persian the moat).
   const goTo = text.match(/^go to\s+(.+)$/);
   if (goTo) return { name: goTo[1].trim(), loose: true };
+  const bringUp = text.match(/^(?:bring|pull)\s+up\s+(.+?)(?:\s+app)?$/);
+  if (bringUp) return { name: bringUp[1].trim(), loose: true };
+  const showMe = text.match(/^show\s+(?:me\s+)?(.+?)(?:\s+app)?$/);
+  if (showMe) return { name: showMe[1].trim(), loose: true };
+  const takeMeTo = text.match(/^take\s+me\s+to\s+(.+)$/);
+  if (takeMeTo) return { name: takeMeTo[1].trim(), loose: true };
   // «برو به کروم» / «برو توی کروم» / «بریم کروم» / «برو کروم»
   const faGo = text.match(
     /^(?:برو|بریم|بری|برید)\s+(?:(?:به|توی|تو)\s+)?(.+)$/,
