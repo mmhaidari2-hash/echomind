@@ -11,23 +11,32 @@
  * - the WHOLE message must be the command (after trimming,
  *   lower-casing, Persian normalisation and stripping a leading
  *   "please" / «لطفا» and trailing punctuation);
- * - English: `open|launch [the] <name> [app]`, `go to <name>`;
- * - Persian-script "open": `اوپن <name>` (round 11 — the user says
- *   the English verb with Persian letters);
- * - Persian: `<name> رو|را باز کن`, `باز کن <name>`, `<name> باز کن`,
- *   with an optional leading «اپ»;
- * - a name is matched EXACTLY (whole-word) against the table below.
- *   No substring matching: "open the drive to the airport" must
- *   stay a chat message, not open Google Drive. The one exception
- *   is bank: any name containing "bank" / «بانک» maps to the bank
- *   target, which is deliberately unmapped (there is no single bank
- *   app) so the UI can ask which bank app instead of guessing;
- * - an open-shaped message naming an app that is not in the table
- *   returns { kind: "unknown", name } so the UI can say so
- *   truthfully, instead of sending it to chat as if it were a
- *   question. Only names of one or two words count as unknown;
- *   longer text is not an open command at all and falls through
- *   to chat.
+ * - strict verbs — English: `open|launch [the] <name> [app]`;
+ *   Persian-script "open": `اوپن <name>` (round 11 — the user says
+ *   the English verb with Persian letters); Persian: `<name>
+ *   رو|را باز کن`, `باز کن <name>`, `<name> باز کن`, with an
+ *   optional leading «اپ». An open-shaped message naming an app
+ *   that is not in the table returns { kind: "unknown", name } so
+ *   the UI can say so truthfully, instead of sending it to chat
+ *   as if it were a question. Only names of one or two words
+ *   count as unknown; longer text is not an open command at all
+ *   and falls through to chat;
+ * - loose verbs (7 Dec 2026): `go to <name>`, «برو به» / «بریم»,
+ *   «بیار», «نشون بده», «ببرم» («منو ببر کروم»), «وارد شو» — the
+ *   way people actually talk. These count only when the name
+ *   matches a known app; «برو به خونه» is chat, never an error
+ *   and never a wrong open;
+ * - the bare app name alone («کروم», «کروم منو», "chrome") opens
+ *   the app — exact match only, so a question about the app
+ *   («کروم چیه؟») stays chat;
+ * - a name is matched EXACTLY (whole-word) against the table
+ *   below, after qualifier/possessive stripping, with one narrow
+ *   typo step (see the 6 Dec note). No substring matching: "open
+ *   the drive to the airport" must stay a chat message, not open
+ *   Google Drive. The one exception is bank: any name containing
+ *   "bank" / «بانک» maps to the bank target, which is
+ *   deliberately unmapped (there is no single bank app) so the UI
+ *   can ask which bank app instead of guessing;
  *
  * Fix (30 Nov 2026 — Mahdi typed «آخرین جیمیل‌مو باز کن» and the
  * app said it does not know that app): the name may carry
@@ -67,6 +76,39 @@
  *   "can you" and the verb forms «باز کنی» / «بازش کن» are accepted,
  *   so «می‌تونی جیمیل منو باز کنی» opens Gmail instead of reaching
  *   the chat engine.
+ *
+ * Fix (7 Dec 2026 — Mahdi's phone retest + his permanent rule that
+ * EchoMind must understand colloquial, natural language; the user
+ * must never memorise exact phrases):
+ * - Chrome was missing («کروم رو باز کن» matched the intent but
+ *   replied "unknown app"). Chrome, WhatsApp, Telegram, Maps and
+ *   Settings join the table, each with rich everyday aliases
+ *   («براوزر»، «مرورگر»، «انجین سرچ» → Chrome; «واتس‌اپ» → WhatsApp;
+ *   «نقشه»/«مپ» → Maps). Camera / Clock / Calculator / Files are
+ *   deliberately NOT in the table: their Android packages vary by
+ *   OEM and the launcher opens by package or URL scheme only, so
+ *   there is no reliable target to open — naming one would be a
+ *   guess. They join when the launcher gains a standard-intent
+ *   route (e.g. CATEGORY_APP_* intents).
+ * - Natural open verbs: «برو به» / «برو توی» / «بریم», «بیار»,
+ *   «نشون بده», «ببرم» («منو ببر کروم»), «وارد شو» — alongside the
+ *   existing «باز کن» family. These loose verbs only count when
+ *   the name matches a known app; «برو به خونه» and «نشون بده
+ *   ببینم» fall through to chat, never open a wrong app. The
+ *   strict verbs («باز کن», "open", «اوپن») keep the honest
+ *   "unknown app" reply for names outside the table.
+ * - Word-order / possessive tolerance: «کروم منو باز کن» and even
+ *   the bare app name alone («کروم») open the app. The bare-name
+ *   path is exact-match only (after qualifier/possessive
+ *   stripping), so a question ABOUT the app («کروم چیه؟»,
+ *   «اینستا چطور کار می‌کنه») still falls through to chat.
+ * - Alias matching is ZWNJ-proof: table names are normalised the
+ *   same way as user input, so «واتس‌اپ» matches however it is
+ *   typed.
+ *
+ * The parser is pure text-in / decision-out with no UI or native
+ * dependency, so voice transcripts reuse it unchanged (hands-free
+ * voice is the next priority; nothing here blocks it).
  */
 
 export type OpenAppId =
@@ -78,6 +120,11 @@ export type OpenAppId =
   | "docs"
   | "sheets"
   | "calendar"
+  | "chrome"
+  | "whatsapp"
+  | "telegram"
+  | "maps"
+  | "settings"
   | "bank";
 
 export type OpenAppTarget = {
@@ -140,6 +187,36 @@ export const OPEN_APP_TARGETS: Record<OpenAppId, OpenAppTarget> = {
     scheme: null,
     label: { en: "Calendar", fa: "تقویم" },
   },
+  chrome: {
+    id: "chrome",
+    pkg: "com.android.chrome",
+    scheme: "googlechrome://",
+    label: { en: "Chrome", fa: "کروم" },
+  },
+  whatsapp: {
+    id: "whatsapp",
+    pkg: "com.whatsapp",
+    scheme: "whatsapp://",
+    label: { en: "WhatsApp", fa: "واتساپ" },
+  },
+  telegram: {
+    id: "telegram",
+    pkg: "org.telegram.messenger",
+    scheme: "tg://",
+    label: { en: "Telegram", fa: "تلگرام" },
+  },
+  maps: {
+    id: "maps",
+    pkg: "com.google.android.apps.maps",
+    scheme: null,
+    label: { en: "Maps", fa: "نقشه" },
+  },
+  settings: {
+    id: "settings",
+    pkg: "com.android.settings",
+    scheme: null,
+    label: { en: "Settings", fa: "تنظیمات" },
+  },
   bank: {
     id: "bank",
     pkg: null,
@@ -156,7 +233,12 @@ export type OpenAppCommand =
     Round 11: Persian-script transliterations of the English names
     too — a user speaking Persian often says the English name with
     Persian letters ("اوپن اینستاگرام" is "open Instagram"), and the
-    "google …" names in Persian script ("گوگل درایو"). */
+    "google …" names in Persian script ("گوگل درایو").
+    7 Dec 2026: rich everyday aliases per app — the words people
+    actually say («براوزر»، «مرورگر»، «انجین سرچ» for Chrome,
+    «واتس‌اپ», «نقشه»/«مپ»), so nobody memorises exact phrases.
+    Names are normalised before matching (see LOOKUP_NAMES), so a
+    ZWNJ alias like «واتس‌اپ» matches however it is typed. */
 const NAMES: Array<{ appId: OpenAppId; names: string[] }> = [
   { appId: "instagram", names: ["instagram", "insta", "اینستاگرام", "اینستا"] },
   { appId: "youtube", names: ["youtube", "یوتیوب"] },
@@ -166,6 +248,17 @@ const NAMES: Array<{ appId: OpenAppId; names: string[] }> = [
   { appId: "docs", names: ["docs", "google docs", "داکس", "گوگل داکس"] },
   { appId: "sheets", names: ["sheets", "google sheets", "شیت", "گوگل شیت"] },
   { appId: "calendar", names: ["calendar", "google calendar", "تقویم", "کالندر", "گوگل کالندر"] },
+  {
+    appId: "chrome",
+    names: [
+      "chrome", "google chrome", "browser",
+      "کروم", "گوگل کروم", "براوزر", "مرورگر", "انجین سرچ", "انجین کروم",
+    ],
+  },
+  { appId: "whatsapp", names: ["whatsapp", "whats app", "واتساپ", "واتس‌اپ"] },
+  { appId: "telegram", names: ["telegram", "تلگرام"] },
+  { appId: "maps", names: ["maps", "google maps", "نقشه", "مپ", "گوگل مپ"] },
+  { appId: "settings", names: ["settings", "تنظیمات"] },
   { appId: "bank", names: ["bank", "بانک"] },
 ];
 
@@ -180,6 +273,14 @@ function normalize(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** The name table normalised exactly like user input, so an alias
+    written with a ZWNJ («واتس‌اپ») matches the same alias typed
+    with a space or without one. All matching below uses this. */
+const LOOKUP_NAMES = NAMES.map((entry) => ({
+  appId: entry.appId,
+  names: entry.names.map((name) => normalize(name)),
+}));
 
 function stripPleasantries(text: string): string {
   return text
@@ -216,7 +317,7 @@ function stripQualifiers(name: string): string {
     lose its final «م» and become «اینستاگر». The stripped form is
     only ever used to check against the known names below, so a
     non-app word can never misfire into an open. */
-const KNOWN_NAMES = new Set(NAMES.flatMap((entry) => entry.names));
+const KNOWN_NAMES = new Set(LOOKUP_NAMES.flatMap((entry) => entry.names));
 function stripPossessive(word: string): string {
   for (const ending of ["مو", "ام", "م"]) {
     if (word.length > ending.length + 1 && word.endsWith(ending)) {
@@ -259,7 +360,7 @@ function fuzzyLookup(candidate: string): OpenAppId | null {
   let best: OpenAppId | null = null;
   let bestDistance = Infinity;
   let tied = false;
-  for (const entry of NAMES) {
+  for (const entry of LOOKUP_NAMES) {
     for (const known of entry.names) {
       const limit = known.length >= 7 ? 2 : 1;
       const distance = editDistance(candidate, known);
@@ -276,65 +377,133 @@ function fuzzyLookup(candidate: string): OpenAppId | null {
   return tied ? null : best;
 }
 
-function lookupName(name: string): OpenAppId | null {
+/** Exact match only — the candidate itself, or the candidate with
+    qualifiers and possessives stripped («کروم منو» → «کروم»). */
+function exactLookup(name: string): OpenAppId | null {
   const cleaned = name.replace(/^اپ\s+/, "").trim();
   for (const candidate of [cleaned, plainName(cleaned)]) {
     if (!candidate) continue;
-    for (const entry of NAMES) {
+    for (const entry of LOOKUP_NAMES) {
       if (entry.names.includes(candidate)) return entry.appId;
     }
   }
+  return null;
+}
+
+function lookupName(name: string): OpenAppId | null {
+  const exact = exactLookup(name);
+  if (exact) return exact;
+  const cleaned = name.replace(/^اپ\s+/, "").trim();
   // Bank is the only substring match: "my bank", «بانکم», "banking".
   if (/\bbank\b/.test(cleaned) || cleaned.includes("بانک")) return "bank";
   return fuzzyLookup(plainName(cleaned));
 }
 
-/** Extract the app name from an open-shaped message, or null. */
-function extractName(normalized: string): string | null {
+/** The app name inside an open-shaped message, or null. `loose`
+    marks the everyday verbs («برو به», «بیار», "go to") that are
+    also ordinary sentence words: they count as a command only
+    when the name matches a known app, otherwise the message is
+    chat («برو به خونه» must never open anything). The strict
+    verbs («باز کن», "open", «اوپن») signal clear open intent, so
+    an unknown name there earns the honest "unknown app" reply. */
+type ExtractedName = { name: string; loose: boolean };
+
+function extractName(normalized: string): ExtractedName | null {
   // Question form counts as a command: «می‌تونی جیمیل منو باز کنی؟»,
   // "can you open gmail?" — strip the leading "can you" first.
   // (normalize() turned the ZWNJ in «می‌تونی» into a space.)
   const text = normalized
     .replace(/^(?:می\s?تونی|می\s?تونید|می\s?توانی|می\s?توانید|میتونی|میتونید)\s+/, "")
     .replace(/^(?:can you|could you)\s+/, "");
-  // English: open|launch [the] <name> [app]  /  go to <name>
+  // --- strict verbs ---
+  // English: open|launch [the] <name> [app]
   const en = text.match(/^(?:open|launch)\s+(?:the\s+)?(.+?)(?:\s+app)?$/);
-  if (en) return en[1].trim();
-  const goTo = text.match(/^go to\s+(.+)$/);
-  if (goTo) return goTo[1].trim();
+  if (en) return { name: en[1].trim(), loose: false };
   // Persian-script "open": اوپن <name> — the user says the English
   // verb with Persian letters (round 11: "اوپن اینستاگرام" was null).
   const faOpen = text.match(/^اوپن\s+(.+?)(?:\s+اپ)?$/);
-  if (faOpen) return faOpen[1].trim();
+  if (faOpen) return { name: faOpen[1].trim(), loose: false };
   // Persian: <name> رو|را باز کن  /  باز کن <name>  /  <name> باز کن,
   // with the spoken verb forms «باز کنی» / «بازش کن» too (6 Dec 2026).
-  const verb = "(?:باز کن|باز کنی|باز کنید|بازش کن|بازش کنی|بازش کنید)";
-  const faPost = text.match(new RegExp(`^(.+?)\\s+(?:رو|را)\\s+${verb}$`));
-  if (faPost) return faPost[1].trim();
-  const faPre = text.match(new RegExp(`^${verb}\\s+(.+)$`));
-  if (faPre) return faPre[1].trim().replace(/\s+(رو|را)$/, "");
-  const faBare = text.match(new RegExp(`^(.+?)\\s+${verb}$`));
-  if (faBare) return faBare[1].trim();
+  const openVerb = "(?:باز کن|باز کنی|باز کنید|بازش کن|بازش کنی|بازش کنید)";
+  const faPost = text.match(new RegExp(`^(.+?)\\s+(?:رو|را)\\s+${openVerb}$`));
+  if (faPost) return { name: faPost[1].trim(), loose: false };
+  const faPre = text.match(new RegExp(`^${openVerb}\\s+(.+)$`));
+  if (faPre)
+    return { name: faPre[1].trim().replace(/\s+(رو|را)$/, ""), loose: false };
+  const faBare = text.match(new RegExp(`^(.+?)\\s+${openVerb}$`));
+  if (faBare) return { name: faBare[1].trim(), loose: false };
+  // --- loose verbs (7 Dec 2026 — the way people actually talk) ---
+  // English: go to <name>
+  const goTo = text.match(/^go to\s+(.+)$/);
+  if (goTo) return { name: goTo[1].trim(), loose: true };
+  // «برو به کروم» / «برو توی کروم» / «بریم کروم» / «برو کروم»
+  const faGo = text.match(
+    /^(?:برو|بریم|بری|برید)\s+(?:(?:به|توی|تو)\s+)?(.+)$/,
+  );
+  if (faGo) return { name: faGo[1].trim(), loose: true };
+  // «منو ببر کروم» / «ببرم تو کروم» / «ببر کروم»
+  const faTake = text.match(
+    /^(?:منو\s+)?(?:ببرم|ببری|ببرید|ببر)\s+(?:(?:به|توی|تو)\s+)?(.+)$/,
+  );
+  if (faTake) return { name: faTake[1].trim(), loose: true };
+  // «وارد کروم شو» / «وارد شو به کروم»
+  const faEnterPost = text.match(/^وارد\s+(.+?)\s+(?:شوید|شو|شی)$/);
+  if (faEnterPost) return { name: faEnterPost[1].trim(), loose: true };
+  const faEnterPre = text.match(/^وارد\s+(?:شوید|شو|شی)\s+(?:به\s+)?(.+)$/);
+  if (faEnterPre) return { name: faEnterPre[1].trim(), loose: true };
+  // «بیار» and «نشون بده» in all three word orders:
+  // <name> رو بیار  /  بیار <name>  /  <name> بیار
+  const bringVerb = "(?:بیارید|بیاری|بیارش|بیار)";
+  const showVerb = "(?:نشونش بدید|نشونش بده|نشونش بدی|نشون بدید|نشون بده|نشون بدی)";
+  for (const verb of [bringVerb, showVerb]) {
+    const post = text.match(new RegExp(`^(.+?)\\s+(?:رو|را)\\s+${verb}$`));
+    if (post) return { name: post[1].trim(), loose: true };
+    const pre = text.match(new RegExp(`^${verb}\\s+(.+)$`));
+    if (pre)
+      return { name: pre[1].trim().replace(/\s+(رو|را)$/, ""), loose: true };
+    const bare = text.match(new RegExp(`^(.+?)\\s+${verb}$`));
+    if (bare) return { name: bare[1].trim(), loose: true };
+  }
   return null;
+}
+
+/** The bare app name alone («کروم», «کروم منو», "chrome") opens
+    the app — exact match only, after stripping a leading «اپ», a
+    trailing «رو|را», qualifiers and possessives. Exactness is the
+    guard: any extra word («کروم چیه؟») breaks the match and the
+    message stays chat. No fuzzy step here — a bare typo («شیر»)
+    is a chat word, not a command. */
+function bareNameLookup(normalized: string): OpenAppId | null {
+  const candidate = normalized.replace(/\s+(رو|را)$/, "").trim();
+  if (!candidate) return null;
+  return exactLookup(candidate);
 }
 
 /**
  * Parse a whole message as an open-app command.
- * Returns the app to open, an unknown-name result for an open-shaped
- * message naming an app that is not in the table, or null when the
- * message is not an open command at all (it falls through to chat).
+ * Returns the app to open, an unknown-name result for a strict
+ * open-shaped message naming an app that is not in the table, or
+ * null when the message is not an open command at all (it falls
+ * through to chat).
  */
 export function parseOpenAppCommand(text: string): OpenAppCommand | null {
   const normalized = stripPleasantries(normalize(text));
   if (!normalized) return null;
-  const name = extractName(normalized);
-  if (name === null) return null;
-  const appId = lookupName(name);
+  const extracted = extractName(normalized);
+  if (extracted === null) {
+    const bare = bareNameLookup(normalized);
+    return bare ? { kind: "open", appId: bare } : null;
+  }
+  const appId = lookupName(extracted.name);
   if (appId) return { kind: "open", appId };
+  // A loose verb with a non-app name is an ordinary sentence
+  // («برو به خونه») — chat, never an error and never a wrong open.
+  if (extracted.loose) return null;
   // Unknown app — but only for a short name. Longer text is a chat
   // message that happens to start with "open", not a command.
   // Show the name without its qualifiers («آخرین فو» reads as «فو»).
-  const display = plainName(name);
+  const display = plainName(extracted.name);
   if (display.split(/\s+/).length <= 2) return { kind: "unknown", name: display };
   return null;
 }
