@@ -75,8 +75,11 @@ export const copy = {
     answerFailed:
       "I couldn't reach the server just now. Your message wasn't lost — please try again.",
     /** Round 8: open-app results — the action always answers, even
-        when the app cannot be opened. {app} is the app's label. */
-    openAppOpened: "Opening {app}…",
+        when the app cannot be opened. {app} is the app's label.
+        The success reply is a receipt (7 Dec 2026): it is sent
+        only after the launcher confirms the app opened, so it
+        says "done", never "doing". */
+    openAppOpened: "Opened {app}.",
     openAppNotInstalled:
       "{app} isn't installed on this phone — install it first, then ask me again.",
     openAppUnmapped:
@@ -275,8 +278,11 @@ export const copy = {
     answerFailed:
       "الان نتوانستم به سرور وصل شوم. پیام‌تان گم نشده — لطفاً دوباره تلاش کنید.",
     /** Round 8: open-app results — the action always answers, even
-        when the app cannot be opened. {app} is the app's label. */
-    openAppOpened: "«{app}» رو باز می‌کنم…",
+        when the app cannot be opened. {app} is the app's label.
+        The success reply is a receipt (7 Dec 2026): it is sent
+        only after the launcher confirms the app opened, so it
+        says "done", never "doing". */
+    openAppOpened: "«{app}» رو باز کردم.",
     openAppNotInstalled:
       "«{app}» روی این گوشی نصب نیست — اول نصبش کن، بعد دوباره بگو.",
     openAppUnmapped:
