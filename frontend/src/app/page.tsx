@@ -30,6 +30,7 @@ import { travelText } from "./lib/travelCopy";
 import { isBookableTravelIntent, parseTravelIntent } from "./lib/travelIntent";
 import {
   OPEN_APP_TARGETS,
+  openAppReplyLocale,
   parseOpenAppCommand,
 } from "./lib/openAppCommand";
 import {
@@ -704,9 +705,14 @@ export default function HomePage() {
       ]);
       setSending(true);
       try {
+        // The reply speaks the COMMAND's language, not the UI
+        // toggle's (7 Dec 2026 phone test: «کروم رو باز کن» was
+        // answered "Opened Chrome."). Every open-app reply —
+        // receipt, unknown, not-installed, error — follows it.
+        const replyLocale = openAppReplyLocale(text, locale);
         let reply: string;
         if (openAppCommand.kind === "unknown") {
-          reply = copy[locale].openAppUnknown.replace(
+          reply = copy[replyLocale].openAppUnknown.replace(
             "{app}",
             openAppCommand.name,
           );
@@ -714,20 +720,20 @@ export default function HomePage() {
           const launcher = await getAppLauncher();
           const result = await launcher.openApp(openAppCommand.appId);
           const label =
-            OPEN_APP_TARGETS[openAppCommand.appId].label[locale];
+            OPEN_APP_TARGETS[openAppCommand.appId].label[replyLocale];
           if (result.ok) {
-            reply = copy[locale].openAppOpened.replace("{app}", label);
+            reply = copy[replyLocale].openAppOpened.replace("{app}", label);
           } else if (result.reason === "not-installed") {
-            reply = copy[locale].openAppNotInstalled.replace(
+            reply = copy[replyLocale].openAppNotInstalled.replace(
               "{app}",
               label,
             );
           } else if (result.reason === "unmapped") {
-            reply = copy[locale].openAppUnmapped;
+            reply = copy[replyLocale].openAppUnmapped;
           } else if (result.reason === "unavailable") {
-            reply = copy[locale].openAppUnavailable;
+            reply = copy[replyLocale].openAppUnavailable;
           } else {
-            reply = copy[locale].openAppError.replace("{app}", label);
+            reply = copy[replyLocale].openAppError.replace("{app}", label);
           }
         }
         setMessages((prev) =>

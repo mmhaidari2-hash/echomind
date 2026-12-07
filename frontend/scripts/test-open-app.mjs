@@ -26,6 +26,11 @@
  *    loose-verb false-positive guards («برو به خونه» stays chat);
  *  - Mahdi-style hard tests (permanent): his real colloquial
  *    commands. No APK ships to Mahdi unless every one passes.
+ *  - 7 Dec 2026 phone test (13:46): «اینستاگرام رد بازکن» must
+ *    open Instagram (the «رد» slip for «رو» + joined «بازکن»),
+ *    «اینستاگرام چیه؟» stays chat, and receipts speak the
+ *    command's language (Persian command -> «کروم رو باز کردم.»,
+ *    English command -> "Opened Chrome.").
  *
  * Usage (from the frontend verification copy):
  *   node scripts/test-open-app.mjs
@@ -40,6 +45,7 @@ import assert from "node:assert/strict";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const parserTs = join(here, "..", "src", "app", "lib", "openAppCommand.ts");
+const copyTs = join(here, "..", "src", "app", "lib", "copy.ts");
 const serviceTs = join(here, "..", "src", "services", "appLauncher.ts");
 const outDir = mkdtempSync(join(tmpdir(), "echomind-open-app-test-"));
 
@@ -48,6 +54,7 @@ const compiled = spawnSync(
   tsc,
   [
     parserTs,
+    copyTs,
     serviceTs,
     "--module",
     "commonjs",
@@ -67,9 +74,9 @@ if (compiled.status !== 0) {
   throw new Error("tsc failed to compile openAppCommand/appLauncher");
 }
 
-const { parseOpenAppCommand } = await import(
-  join(outDir, "app", "lib", "openAppCommand.js")
-);
+const { parseOpenAppCommand, openAppReplyLocale, OPEN_APP_TARGETS } =
+  await import(join(outDir, "app", "lib", "openAppCommand.js"));
+const { copy } = await import(join(outDir, "app", "lib", "copy.js"));
 const { createAppLauncher } = await import(
   join(outDir, "services", "appLauncher.js")
 );
@@ -464,6 +471,15 @@ const mahdiHardOpen = [
   ["کروم رو بازش کن", "chrome"],
   ["بریم اینستا", "instagram"],
   ["واتساپو بیار", "whatsapp"],
+  // 7 Dec 2026 phone test (13:46): «رد» is the one-letter slip
+  // for «رو» and «بازکن» the verb typed joined — both must open.
+  ["اینستاگرام رو باز کن", "instagram"],
+  ["اینستاگرام رد بازکن", "instagram"],
+  ["اینستاگرام رد باز کن", "instagram"],
+  ["اینستاگرام رو بازکن", "instagram"],
+  ["کروم رد باز کن", "chrome"],
+  ["بازکن کروم", "chrome"],
+  ["اینستاگرام رد بیار", "instagram"],
   // English colloquial parity (7 Dec 2026): English is the market,
   // Persian the moat — the same tolerance must hold in English.
   ["go to chrome", "chrome"],
@@ -490,6 +506,9 @@ const mahdiHardChat = [
   "یه جوک بگو",
   "برو به خونه",
   "کروم چیه؟",
+  "اینستاگرام چیه؟",
+  "اینستاگرام رد شد",
+  "کروم رد کن",
   "اینستا چطور کار می‌کنه",
   "می‌تونی برام یه شعر بگی",
   "این کارو کن",
@@ -505,6 +524,38 @@ for (const text of mahdiHardChat) {
     assert.equal(parseOpenAppCommand(text), null);
   });
 }
+
+// ---- receipts speak the command's language (7 Dec 2026) ----
+// Mahdi's phone test: «کروم رو باز کن» was answered "Opened
+// Chrome." — the receipt followed the UI toggle, not the command.
+// The reply language now comes from the command text itself, and
+// the receipt string is built exactly as page.tsx builds it
+// (copy[replyLocale].openAppOpened with the same-locale label).
+function receiptFor(text, uiLocale) {
+  const command = parseOpenAppCommand(text);
+  assert.equal(command?.kind, "open", `"${text}" should open an app`);
+  const replyLocale = openAppReplyLocale(text, uiLocale);
+  const label = OPEN_APP_TARGETS[command.appId].label[replyLocale];
+  return copy[replyLocale].openAppOpened.replace("{app}", label);
+}
+await hardCheck('"کروم رو باز کن" -> Persian receipt, even with EN UI', () => {
+  assert.equal(receiptFor("کروم رو باز کن", "en"), "«کروم» رو باز کردم.");
+});
+await hardCheck('"open Chrome" -> English receipt, even with FA UI', () => {
+  assert.equal(receiptFor("open Chrome", "fa"), "Opened Chrome.");
+});
+await hardCheck('"اینستاگرام رد بازکن" -> Persian Instagram receipt', () => {
+  assert.equal(
+    receiptFor("اینستاگرام رد بازکن", "en"),
+    "«اینستاگرام» رو باز کردم.",
+  );
+});
+await hardCheck('"WhatsApp" (bare) -> English receipt', () => {
+  assert.equal(receiptFor("WhatsApp", "fa"), "Opened WhatsApp.");
+});
+await hardCheck('"برو به chrome" (code-switch) -> Persian receipt', () => {
+  assert.equal(receiptFor("برو به chrome", "en"), "«کروم» رو باز کردم.");
+});
 
 // ---- launcher service (stub plugin deps) ----
 // A map value of "hang" makes that call never settle (a stuck

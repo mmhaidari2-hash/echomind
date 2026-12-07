@@ -111,6 +111,25 @@
  * The parser is pure text-in / decision-out with no UI or native
  * dependency, so voice transcripts reuse it unchanged (hands-free
  * voice is the next priority; nothing here blocks it).
+ *
+ * Fix (7 Dec 2026, phone test 13:46 — two bugs):
+ * - «اینستاگرام رد بازکن» did not open Instagram: «رد» is a
+ *   one-letter dictation/typing slip for the object marker «رو»,
+ *   and «بازکن» is the verb typed joined. The slip broke the
+ *   strict pattern, the message fell through to chat, and the
+ *   backend Instagram guidance answered instead of the app
+ *   opening. The object-marker slot now also accepts «رد»
+ *   (only there, only inside an open-shaped message — «رد» as an
+ *   ordinary word elsewhere is untouched), and the joined verb
+ *   forms («بازکن», «بازشکن») count. An open command for a known
+ *   app therefore always reaches the launcher before any
+ *   topic/plugin engine; the backend guidance carries the same
+ *   guard as a second line of defence.
+ * - The receipt spoke the UI's language, not the command's
+ *   («کروم رو باز کن» -> "Opened Chrome."). Receipts now follow
+ *   the command's language (openAppReplyLocale): a Persian
+ *   command gets «کروم رو باز کردم.», an English one "Opened
+ *   Chrome." — the reply answers in the language it was spoken to.
  */
 
 export type OpenAppId =
@@ -429,12 +448,22 @@ function extractName(normalized: string): ExtractedName | null {
   if (faOpen) return { name: faOpen[1].trim(), loose: false };
   // Persian: <name> رو|را باز کن  /  باز کن <name>  /  <name> باز کن,
   // with the spoken verb forms «باز کنی» / «بازش کن» too (6 Dec 2026).
-  const openVerb = "(?:باز کن|باز کنی|باز کنید|بازش کن|بازش کنی|بازش کنید)";
-  const faPost = text.match(new RegExp(`^(.+?)\\s+(?:رو|را)\\s+${openVerb}$`));
+  // 7 Dec 2026 phone test: the object marker also arrives as «رد»
+  // (a one-letter slip for «رو» — «اینستاگرام رد بازکن») and the
+  // verb typed joined («بازکن»). «رد» counts ONLY in this marker
+  // slot inside an open-shaped message, so the ordinary word
+  // «رد» elsewhere can never misfire into an open.
+  const particle = "(?:رو|را|رد)";
+  const openVerb =
+    "(?:بازش کنید|بازشکنید|بازش کنی|بازشکنی|بازش کن|بازشکن|باز کنید|بازکنید|باز کنی|بازکنی|باز کن|بازکن)";
+  const faPost = text.match(new RegExp(`^(.+?)\\s+${particle}\\s+${openVerb}$`));
   if (faPost) return { name: faPost[1].trim(), loose: false };
   const faPre = text.match(new RegExp(`^${openVerb}\\s+(.+)$`));
   if (faPre)
-    return { name: faPre[1].trim().replace(/\s+(رو|را)$/, ""), loose: false };
+    return {
+      name: faPre[1].trim().replace(new RegExp(`\\s+${particle}$`), ""),
+      loose: false,
+    };
   const faBare = text.match(new RegExp(`^(.+?)\\s+${openVerb}$`));
   if (faBare) return { name: faBare[1].trim(), loose: false };
   // --- loose verbs (7 Dec 2026 — the way people actually talk) ---
@@ -470,11 +499,14 @@ function extractName(normalized: string): ExtractedName | null {
   const bringVerb = "(?:بیارید|بیاری|بیارش|بیار)";
   const showVerb = "(?:نشونش بدید|نشونش بده|نشونش بدی|نشون بدید|نشون بده|نشون بدی)";
   for (const verb of [bringVerb, showVerb]) {
-    const post = text.match(new RegExp(`^(.+?)\\s+(?:رو|را)\\s+${verb}$`));
+    const post = text.match(new RegExp(`^(.+?)\\s+${particle}\\s+${verb}$`));
     if (post) return { name: post[1].trim(), loose: true };
     const pre = text.match(new RegExp(`^${verb}\\s+(.+)$`));
     if (pre)
-      return { name: pre[1].trim().replace(/\s+(رو|را)$/, ""), loose: true };
+      return {
+        name: pre[1].trim().replace(new RegExp(`\\s+${particle}$`), ""),
+        loose: true,
+      };
     const bare = text.match(new RegExp(`^(.+?)\\s+${verb}$`));
     if (bare) return { name: bare[1].trim(), loose: true };
   }
@@ -488,7 +520,7 @@ function extractName(normalized: string): ExtractedName | null {
     message stays chat. No fuzzy step here — a bare typo («شیر»)
     is a chat word, not a command. */
 function bareNameLookup(normalized: string): OpenAppId | null {
-  const candidate = normalized.replace(/\s+(رو|را)$/, "").trim();
+  const candidate = normalized.replace(/\s+(?:رو|را|رد)$/, "").trim();
   if (!candidate) return null;
   return exactLookup(candidate);
 }
@@ -519,4 +551,23 @@ export function parseOpenAppCommand(text: string): OpenAppCommand | null {
   const display = plainName(extracted.name);
   if (display.split(/\s+/).length <= 2) return { kind: "unknown", name: display };
   return null;
+}
+
+/** The language the open-app reply should speak: the COMMAND's
+    language, not the UI toggle's. Mahdi's phone test (7 Dec 2026):
+    «کروم رو باز کن» was answered "Opened Chrome." — the receipt
+    must answer in the language it was spoken to. Persian script
+    anywhere in the command means Persian (a Persian command may
+    carry an English app name — «برو به chrome»); Latin letters
+    with no Persian script mean English ("open Chrome", bare
+    "WhatsApp"). Anything else keeps the UI locale. Same rule as
+    the backend guidance reply language, so every EchoMind reply
+    follows the user's language the same way. */
+export function openAppReplyLocale(
+  text: string,
+  fallback: "en" | "fa",
+): "en" | "fa" {
+  if (/[\u0600-\u06FF]/.test(text)) return "fa";
+  if (/[A-Za-z]/.test(text)) return "en";
+  return fallback;
 }

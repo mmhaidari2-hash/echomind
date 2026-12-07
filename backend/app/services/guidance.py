@@ -17,6 +17,16 @@ Rules:
   and that connector is not connected/configured -> a reply naming the
   connector, "connect it first", and where (the hub's Connect / Request
   access action);
+- an OPEN-APP command for a known app («اینستاگرام رو باز کن»,
+  «اینستاگرام رد بازکن», "open instagram", the bare app name) is
+  NEVER connector guidance: opening the app on the phone needs no
+  connector, no Meta app and no model. The frontend launcher owns
+  it; if such a command still reaches this module (an older client,
+  an API caller), connector guidance must not intercept it — the
+  message falls through to the model check instead. Only a
+  whole-message open command counts: «برو تو اینستاگرام آخرین
+  چیزمو نگاه کن» (look at my latest thing) and «اینستاگرام چیه؟»
+  (what is Instagram?) are topic messages and keep their guidance;
 - an open-ended message that needs the model while no model is connected
   -> an honest reply that no model is connected yet. Mahdi's rule (6 Dec
   2026 phone test): NO Gemini key is ever asked for — model keys live
@@ -33,6 +43,8 @@ for that case (the request never reaches this module without a user).
 """
 
 from __future__ import annotations
+
+import re
 
 from app.schemas.chat import ChatResponse, PillarId
 from app.services import (
@@ -210,6 +222,137 @@ def _detect_connector(message: str) -> str | None:
     return best
 
 
+# ---------------------------------------------------------------------------
+# Open-app commands — never connector guidance.
+# ---------------------------------------------------------------------------
+# The phone's launcher opens apps locally; no connector, Meta app or
+# model is involved. A whole-message open command for a known app
+# («اینستاگرام رو باز کن», «اینستاگرام رد بازکن» — «رد» is the
+# one-letter slip for «رو» from Mahdi's 7 Dec 2026 phone test,
+# "open instagram", the bare name «اینستا») must not be answered
+# with "connect Instagram first" guidance. This mirrors the
+# frontend parser (frontend/src/app/lib/openAppCommand.ts) narrowly:
+# whole message only, known names only, exact after qualifier
+# stripping — so topic messages («برو تو اینستاگرام آخرین چیزمو
+# نگاه کن», «اینستاگرام چیه؟») keep their guidance. No fuzzy step
+# here: the frontend parser is the primary opener and already
+# handles typos; this guard only stops the interception.
+_OPEN_APP_NAMES = frozenset(
+    {
+        "instagram", "insta", "youtube", "gmail", "email", "yahoo",
+        "yahoo mail", "drive", "google drive", "docs", "google docs",
+        "sheets", "google sheets", "calendar", "google calendar",
+        "chrome", "google chrome", "browser", "whatsapp", "whats app",
+        "telegram", "maps", "google maps", "settings", "bank",
+        "اینستاگرام", "اینستا", "یوتیوب", "جیمیل", "ایمیل", "ایمل",
+        "یاهو", "یاهو میل", "ایمیل یاهو", "درایو", "گوگل درایو",
+        "داکس", "گوگل داکس", "شیت", "گوگل شیت", "تقویم", "کالندر",
+        "گوگل کالندر", "کروم", "گوگل کروم", "براوزر", "مرورگر",
+        "انجین سرچ", "انجین کروم", "واتساپ", "تلگرام", "نقشه",
+        "مپ", "گوگل مپ", "تنظیمات", "بانک",
+    }
+)
+_OPEN_APP_QUALIFIERS = frozenset(
+    {
+        "آخرین", "اولین", "جدید", "جدیدترین", "این", "آن", "اون",
+        "اینو", "اونو", "اینا", "اونا", "همین", "همون", "وسطی",
+        "وسط", "اولی", "دومی", "آخری", "بالایی", "پایینی", "یه",
+        "فلان", "مثلا", "دیگه", "هم", "مو", "م", "ام", "من", "منو",
+        "my", "latest", "newest", "new", "the", "this", "that",
+    }
+)
+_OPEN_VERB_FA = (
+    r"(?:بازش کنید|بازشکنید|بازش کنی|بازشکنی|بازش کن|بازشکن|"
+    r"باز کنید|بازکنید|باز کنی|بازکنی|باز کن|بازکن)"
+)
+_OPEN_PARTICLE_FA = r"(?:رو|را|رد)"
+_OPEN_BRING_FA = r"(?:بیارید|بیاری|بیارش|بیار)"
+_OPEN_SHOW_FA = r"(?:نشونش بدید|نشونش بده|نشونش بدی|نشون بدید|نشون بده|نشون بدی)"
+
+
+def _open_app_name_matches(candidate: str) -> bool:
+    """Exact known-app match after stripping a leading «اپ», a
+    trailing object marker, qualifiers and a possessive ending."""
+    name = re.sub(r"^اپ\s+", "", candidate.strip())
+    name = re.sub(rf"\s+{_OPEN_PARTICLE_FA}$", "", name).strip()
+    if not name:
+        return False
+    words = name.split()
+    while len(words) > 1 and words[0] in _OPEN_APP_QUALIFIERS:
+        words.pop(0)
+    while len(words) > 1 and words[-1] in _OPEN_APP_QUALIFIERS:
+        words.pop()
+    name = " ".join(words)
+    if name in _OPEN_APP_NAMES:
+        return True
+    for ending in ("مو", "ام", "م"):
+        if len(name) > len(ending) + 1 and name.endswith(ending):
+            if name[: -len(ending)] in _OPEN_APP_NAMES:
+                return True
+    return False
+
+
+def _is_open_app_command(message: str) -> bool:
+    """True when the WHOLE message is an open command for a known
+    app — the frontend launcher's territory, never guidance."""
+    text = normalize_fa(message).lower()
+    text = re.sub(r"[.!?؟،,;:]+$", "", text).strip()
+    text = re.sub(r"^(?:please|لطفا|لطفاً)\s+", "", text)
+    text = re.sub(r"\s+(?:please|لطفا|لطفاً)$", "", text)
+    # Question form counts as a command («می‌تونی … باز کنی؟»);
+    # normalize_fa already removed the ZWNJ («میتونی»).
+    text = re.sub(r"^(?:میتونی|میتونید|میتوانی|میتوانید|can you|could you)\s+", "", text)
+    if not text:
+        return False
+    # Bare app name alone («اینستا», "instagram").
+    if _open_app_name_matches(text):
+        return True
+    # English strict + loose verbs.
+    for pattern in (
+        r"^(?:open|launch)\s+(?:up\s+)?(?:the\s+)?(.+?)(?:\s+app)?$",
+        r"^(?:go to|bring up|pull up|show me|take me to)\s+(.+?)(?:\s+app)?$",
+        r"^show\s+(.+?)(?:\s+app)?$",
+    ):
+        match = re.match(pattern, text)
+        if match and _open_app_name_matches(match.group(1)):
+            return True
+    # Persian-script "open" («اوپن اینستاگرام»).
+    match = re.match(r"^اوپن\s+(.+?)(?:\s+اپ)?$", text)
+    if match and _open_app_name_matches(match.group(1)):
+        return True
+    # Persian strict verbs, all word orders.
+    for pattern in (
+        rf"^(.+?)\s+{_OPEN_PARTICLE_FA}\s+{_OPEN_VERB_FA}$",
+        rf"^{_OPEN_VERB_FA}\s+(.+)$",
+        rf"^(.+?)\s+{_OPEN_VERB_FA}$",
+    ):
+        match = re.match(pattern, text)
+        if match and _open_app_name_matches(match.group(1)):
+            return True
+    # Persian loose verbs — count only with a known app name, so
+    # «برو به خونه» and «برو تو اینستاگرام آخرین چیزمو نگاه کن»
+    # (extra words after the name) stay topic messages.
+    for pattern in (
+        r"^(?:برو|بریم|بری|برید)\s+(?:(?:به|توی|تو)\s+)?(.+)$",
+        r"^(?:منو\s+)?(?:ببرم|ببری|ببرید|ببر)\s+(?:(?:به|توی|تو)\s+)?(.+)$",
+        r"^وارد\s+(.+?)\s+(?:شوید|شو|شی)$",
+        r"^وارد\s+(?:شوید|شو|شی)\s+(?:به\s+)?(.+)$",
+    ):
+        match = re.match(pattern, text)
+        if match and _open_app_name_matches(match.group(1)):
+            return True
+    for verb in (_OPEN_BRING_FA, _OPEN_SHOW_FA):
+        for pattern in (
+            rf"^(.+?)\s+{_OPEN_PARTICLE_FA}\s+{verb}$",
+            rf"^{verb}\s+(.+)$",
+            rf"^(.+?)\s+{verb}$",
+        ):
+            match = re.match(pattern, text)
+            if match and _open_app_name_matches(match.group(1)):
+                return True
+    return False
+
+
 def _simple_state(user_id: str, module: object) -> str:
     """ready / needs_connection / needs_setup / unknown, for a connector
     whose own status() already answers configured + connected."""
@@ -307,6 +450,11 @@ def guidance_for_message(
     """
     reply_lang = _reply_lang(message, lang)
     connector = _detect_connector(message)
+    # An open-app command for a known app is the phone launcher's
+    # job — connector guidance must never intercept it («اینستاگرام
+    # رد بازکن» opens Instagram; it does not need a Meta app).
+    if connector is not None and _is_open_app_command(message):
+        connector = None
     if connector is not None:
         state = _connector_state(user_id, connector)
         if state in ("needs_connection", "needs_setup", "needs_google", "needs_scope"):
