@@ -20,6 +20,12 @@
  *  - round 11: a hung plugin call (canOpenUrl / openUrl never
  *    settling) ends as "error" after the ~5s bound instead of
  *    stranding the send forever;
+ *  - 7 Dec 2026: Chrome/WhatsApp/Telegram/Maps/Settings with rich
+ *    aliases, natural verbs («برو به», «بیار», «نشون بده»,
+ *    «ببرم», «وارد شو»), word-order + bare-name tolerance, and
+ *    loose-verb false-positive guards («برو به خونه» stays chat);
+ *  - Mahdi-style hard tests (permanent): his real colloquial
+ *    commands. No APK ships to Mahdi unless every one passes.
  *
  * Usage (from the frontend verification copy):
  *   node scripts/test-open-app.mjs
@@ -271,6 +277,213 @@ for (const text of notCommands) {
   });
 }
 
+// ---- parser: fix 7 Dec 2026 — Chrome + new apps, rich aliases ----
+// Mahdi's phone retest: «کروم رو باز کن» matched the intent but
+// Chrome was missing from the table. His permanent rule: EchoMind
+// must understand colloquial language — rich aliases per app, so
+// nobody memorises exact phrases. Camera / Clock / Calculator /
+// Files stay OUT (OEM-varying packages, no reliable launch target).
+const faNewApps = [
+  ["کروم رو باز کن", "chrome"],
+  ["گوگل کروم رو باز کن", "chrome"],
+  ["براوزر رو باز کن", "chrome"],
+  ["مرورگر رو باز کن", "chrome"],
+  ["انجین سرچ رو باز کن", "chrome"],
+  ["انجین کروم رو باز کن", "chrome"],
+  ["واتساپ رو باز کن", "whatsapp"],
+  ["واتس‌اپ رو باز کن", "whatsapp"],
+  ["تلگرام رو باز کن", "telegram"],
+  ["نقشه رو باز کن", "maps"],
+  ["مپ رو باز کن", "maps"],
+  ["گوگل مپ رو باز کن", "maps"],
+  ["تنظیمات رو باز کن", "settings"],
+  ["open chrome", "chrome"],
+  ["open google chrome", "chrome"],
+  ["open browser", "chrome"],
+  ["open whatsapp", "whatsapp"],
+  ["open telegram", "telegram"],
+  ["open maps", "maps"],
+  ["open google maps", "maps"],
+  ["open settings", "settings"],
+  ["اوپن کروم", "chrome"],
+  ["اوپن واتساپ", "whatsapp"],
+];
+for (const [text, appId] of faNewApps) {
+  await check(`new apps 2026-12-07 "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
+// ---- parser: fix 7 Dec 2026 — natural open verbs ----
+// «برو به گوگل کروم» fell through to chat on Mahdi's phone. The
+// everyday verbs count as commands when the name is a known app.
+const faNaturalVerbs = [
+  ["برو به گوگل کروم", "chrome"],
+  ["برو به کروم", "chrome"],
+  ["برو توی کروم", "chrome"],
+  ["برو کروم", "chrome"],
+  ["بریم کروم", "chrome"],
+  ["بریم تو کروم", "chrome"],
+  ["کروم رو بیار", "chrome"],
+  ["بیار کروم", "chrome"],
+  ["براوزر رو بیار", "chrome"],
+  ["کروم رو نشون بده", "chrome"],
+  ["نشون بده کروم", "chrome"],
+  ["منو ببر کروم", "chrome"],
+  ["ببرم تو کروم", "chrome"],
+  ["ببرم کروم", "chrome"],
+  ["وارد کروم شو", "chrome"],
+  ["وارد شو به کروم", "chrome"],
+  ["می‌تونی کروم رو بیار", "chrome"],
+  ["می‌تونی منو ببری کروم", "chrome"],
+  ["برو به اینستا", "instagram"],
+  ["واتساپ رو بیار", "whatsapp"],
+  ["نقشه رو نشون بده", "maps"],
+  ["تلگرام رو بیار", "telegram"],
+  ["برو به تنظیمات", "settings"],
+  ["go to chrome", "chrome"],
+  ["go to whatsapp", "whatsapp"],
+];
+for (const [text, appId] of faNaturalVerbs) {
+  await check(`natural verbs 2026-12-07 "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
+// ---- parser: fix 7 Dec 2026 — word order + bare name ----
+// «کروم منو باز کن» and the bare name alone («کروم») open the app;
+// a question ABOUT the app must not.
+const faWordOrder = [
+  ["کروم منو باز کن", "chrome"],
+  ["کروم رو بیار", "chrome"],
+  ["کروم", "chrome"],
+  ["کروم منو", "chrome"],
+  ["کروم رو", "chrome"],
+  ["گوگل کروم", "chrome"],
+  ["اپ کروم", "chrome"],
+  ["اینستا", "instagram"],
+  ["جیمیل", "gmail"],
+  ["ایمیل", "gmail"],
+  ["واتساپ", "whatsapp"],
+  ["نقشه", "maps"],
+  ["تنظیمات", "settings"],
+  ["chrome", "chrome"],
+  ["gmail", "gmail"],
+  ["اینستاگرامم", "instagram"],
+  ["بانکم", "bank"],
+];
+for (const [text, appId] of faWordOrder) {
+  await check(`word order 2026-12-07 "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
+// ---- parser: fix 7 Dec 2026 — loose-verb false-positive guards ----
+// A loose verb + a non-app is an ordinary sentence: chat (null),
+// never a wrong open and never an error. Questions about an app
+// and open questions stay chat too.
+const faGuards = [
+  "برو به خونه",
+  "منو ببر خونه",
+  "ببرم دکتر",
+  "نشون بده ببینم",
+  "عکس رو نشون بده",
+  "یه چایی بیار",
+  "برو بیرون",
+  "بریم خونه",
+  "کروم چیه؟",
+  "اینستا چطور کار می‌کنه",
+  "امروز هوا چطوره؟",
+  "یه جوک بگو",
+  "این کارو کن",
+  "شیر",
+  "go to the airport",
+];
+for (const text of faGuards) {
+  await check(`guard 2026-12-07 not a command: "${text}"`, () => {
+    assert.equal(parseOpenAppCommand(text), null);
+  });
+}
+
+// ---- Mahdi-style hard tests (permanent, 7 Dec 2026) ----
+// Mahdi's APK-delivery rule: before any APK reaches him, it must
+// pass HARD tests run the way HE talks — colloquial Persian,
+// synonyms, varied word orders, open questions. This suite is his
+// real commands, kept in the repo for every future build. If a
+// change breaks one of these, the build does not ship.
+let hardPassed = 0;
+async function hardCheck(name, fn) {
+  await fn();
+  hardPassed += 1;
+  passed += 1;
+  console.log(`ok ${passed} - MAHDI HARD TEST: ${name}`);
+}
+const mahdiHardOpen = [
+  ["برو به گوگل کروم", "chrome"],
+  ["کروم رو باز کن", "chrome"],
+  ["کروم", "chrome"],
+  ["براوزر رو بیار", "chrome"],
+  ["منو ببر کروم", "chrome"],
+  ["ایمل منو باز کن", "gmail"],
+  ["می‌تونی جیمیل منو باز کنی", "gmail"],
+  ["اینستا رو باز کن", "instagram"],
+  ["مرورگر رو باز کن", "chrome"],
+  ["انجین سرچ رو بیار", "chrome"],
+  ["کروم منو باز کن", "chrome"],
+  ["کروم منو بیار", "chrome"],
+  ["بریم تو کروم", "chrome"],
+  ["ببرم تو کروم", "chrome"],
+  ["وارد کروم شو", "chrome"],
+  ["واتساپ رو بیار", "whatsapp"],
+  ["تلگرام رو باز کن", "telegram"],
+  ["نقشه رو نشون بده", "maps"],
+  ["تنظیمات رو باز کن", "settings"],
+  ["لطفا کروم رو باز کن", "chrome"],
+  ["می‌تونی کروم رو باز کنی", "chrome"],
+  ["آخرین جیمیل‌مو باز کن", "gmail"],
+  ["یاهو وسطی رو باز کن", "yahoo"],
+  ["یوتیوب رو بیار", "youtube"],
+  ["کرومو باز کن", "chrome"],
+  ["جیمیلو باز کن", "gmail"],
+  ["کروم رو بازش کن", "chrome"],
+  ["بریم اینستا", "instagram"],
+  ["واتساپو بیار", "whatsapp"],
+];
+for (const [text, appId] of mahdiHardOpen) {
+  await hardCheck(`"${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+const mahdiHardChat = [
+  "امروز هوا چطوره؟",
+  "یه جوک بگو",
+  "برو به خونه",
+  "کروم چیه؟",
+  "اینستا چطور کار می‌کنه",
+  "می‌تونی برام یه شعر بگی",
+  "این کارو کن",
+  "نشون بده ببینم",
+  "کرومو دیدی؟",
+  "منو ببر خونه",
+];
+for (const text of mahdiHardChat) {
+  await hardCheck(`"${text}" -> chat, no app opens`, () => {
+    assert.equal(parseOpenAppCommand(text), null);
+  });
+}
+
 // ---- launcher service (stub plugin deps) ----
 // A map value of "hang" makes that call never settle (a stuck
 // plugin) — the round-11 timeout must still end it as "error".
@@ -422,6 +635,101 @@ await check("package missing but scheme works -> opened via scheme", async () =>
   ]);
 });
 
+await check("installed chrome -> opened via package", async () => {
+  const { calls, deps } = stubDeps({
+    canOpen: { "com.android.chrome": true },
+    open: { "com.android.chrome": true },
+  });
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("chrome"), {
+    ok: true,
+    appId: "chrome",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.android.chrome"],
+    ["openUrl", "com.android.chrome"],
+  ]);
+});
+
+await check("chrome package missing but scheme works -> opened via scheme", async () => {
+  const { calls, deps } = stubDeps({
+    canOpen: { "com.android.chrome": false, "googlechrome://": true },
+    open: { "googlechrome://": true },
+  });
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("chrome"), {
+    ok: true,
+    appId: "chrome",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.android.chrome"],
+    ["canOpenUrl", "googlechrome://"],
+    ["openUrl", "googlechrome://"],
+  ]);
+});
+
+await check("installed whatsapp -> opened via package", async () => {
+  const { calls, deps } = stubDeps({
+    canOpen: { "com.whatsapp": true },
+    open: { "com.whatsapp": true },
+  });
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("whatsapp"), {
+    ok: true,
+    appId: "whatsapp",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.whatsapp"],
+    ["openUrl", "com.whatsapp"],
+  ]);
+});
+
+await check("telegram not installed -> not-installed", async () => {
+  const { calls, deps } = stubDeps();
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("telegram"), {
+    ok: false,
+    appId: "telegram",
+    reason: "not-installed",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "org.telegram.messenger"],
+    ["canOpenUrl", "tg://"],
+  ]);
+});
+
+await check("installed maps -> opened via package", async () => {
+  const { calls, deps } = stubDeps({
+    canOpen: { "com.google.android.apps.maps": true },
+    open: { "com.google.android.apps.maps": true },
+  });
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("maps"), {
+    ok: true,
+    appId: "maps",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.google.android.apps.maps"],
+    ["openUrl", "com.google.android.apps.maps"],
+  ]);
+});
+
+await check("installed settings -> opened via package", async () => {
+  const { calls, deps } = stubDeps({
+    canOpen: { "com.android.settings": true },
+    open: { "com.android.settings": true },
+  });
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("settings"), {
+    ok: true,
+    appId: "settings",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.android.settings"],
+    ["openUrl", "com.android.settings"],
+  ]);
+});
+
 await check("hung canOpenUrl -> error after the timeout (not forever)", async () => {
   const { deps } = stubDeps({
     canOpen: { "com.instagram.android": "hang" },
@@ -461,4 +769,6 @@ await check("hung openUrl -> error after the timeout (not forever)", async () =>
 
 rmSync(outDir, { recursive: true, force: true });
 
-console.log(`test-open-app: ${passed} cases passed`);
+console.log(
+  `test-open-app: ${passed} cases passed (Mahdi-style hard tests: ${hardPassed} passed)`,
+);
