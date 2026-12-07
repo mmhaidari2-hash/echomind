@@ -22,7 +22,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        obsidian: "#090A0F",
+        obsidian: "#07090F",
         panel: "#10121A",
         ink: {
           DEFAULT: "#F4F5F7",

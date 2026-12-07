@@ -5,7 +5,7 @@ export type IntentId = "financial" | "rights" | "travel" | "shield";
 export const copy = {
   en: {
     appName: "EchoMind",
-    tagline: "Assistant",
+    tagline: "AI Assistant",
     greeting: "Welcome to EchoMind",
     subtitle: "Choose a path or type a message.",
     phase: "Production · PWA & packaging",
@@ -48,7 +48,7 @@ export const copy = {
         ends in a visible result, never silence. */
     transcribing: "Turning your voice into text…",
     transcribeKeyMissing:
-      "Voice transcription needs the Gemini key — it isn't set yet. Add GEMINI_API_KEY in Railway and try again.",
+      "Voice transcription isn't available yet — no model is connected. Type instead for now.",
     transcribeServerOld:
       "The server is still running the older version, so server transcription isn't available yet. Type for now — it arrives with the next server update.",
     transcribeServerBusy:
@@ -82,7 +82,7 @@ export const copy = {
     openAppUnmapped:
       "Your bank doesn't have one app I can open — tell me which bank app you use and I'll open it.",
     openAppUnknown:
-      "I don't know an app called \"{app}\". I can open Instagram, YouTube, Gmail, Drive, Docs, Sheets or Calendar.",
+      "I don't know an app called \"{app}\". I can open Instagram, YouTube, Gmail, Yahoo Mail, Drive, Docs, Sheets or Calendar.",
     openAppError:
       "I couldn't open {app} — try opening it yourself and tell me what you see.",
     openAppUnavailable:
@@ -93,15 +93,13 @@ export const copy = {
     signInSetupNote:
       "Sign-in is being set up — it arrives with the next app update.",
     signInAction: "Sign in",
+    authSetup: "Auth setup",
+    removeAttachment: "Remove attachment",
     retryAction: "Try again",
     providersOutdated:
       "Providers arrive with the next app update — the server still runs the older version.",
     hubOutdated:
       "The hub arrives with the next app update — the server still runs the older version.",
-    orbListenHint: "Hold the orb to talk",
-    orbListening: "Listening… tap the orb to stop",
-    orbHoldStop: "Recording — release to stop",
-    orbStarting: "Starting to listen…",
     delayWizard: "Open Delay Repay calculator",
     rightsWizard: "Open Consumer Rights notice",
     shieldWizard: "Open Overdraft Shield",
@@ -126,6 +124,39 @@ export const copy = {
     actionTravel: "Travel",
     actionHintTravel: "Book a trip in one tap",
     actionHintRights: "Faulty purchase, your rights",
+    /** Cascading deck (home redesign): the four card titles and the
+        radar's honest empty state. */
+    deckActionRadar: "Action Radar",
+    deckPending: "Pending",
+    deckQuickTools: "Quick Action Tools",
+    deckDelegated: "2. Delegated Outcomes",
+    deckConnected: "3. Connected Context & Memory",
+    statusActive: "Active",
+    statusOffline: "Offline",
+    filterLabel: "Filter",
+    filterAll: "All",
+    filterOverdue: "Overdue",
+    filterDueSoon: "Due soon",
+    filterPending: "Pending",
+    radarItemsTitle: "Open items",
+    radarNoItems: "Nothing in this filter.",
+    radarItemObligation: "Deadline",
+    radarItemPromise: "Promise",
+    chatTitle: "Chat",
+    toolMenu: "More about this tool",
+    scanRowTitle: "Document Scan",
+    memoryGraphTitle: "Connected apps",
+    memoryGraphHint: "Tap a node to see what it powers.",
+    avatarLabel: "Account",
+    railHome: "Home",
+    railTools: "Tools",
+    railRadar: "Radar",
+    railDelegated: "Delegated",
+    railMemory: "Memory",
+    railChat: "Chat",
+    railContext: "Context",
+    railSignOut: "Sign out",
+    radarEmpty: "Sign in to see your deadlines, promises and follow-ups.",
     contextOpen: "Local context",
     contextClose: "Close context",
     contextTab: "Context",
@@ -177,7 +208,7 @@ export const copy = {
   },
   fa: {
     appName: "اکومایند",
-    tagline: "دستیار",
+    tagline: "دستیار هوشمند",
     greeting: "به اکومایند خوش آمدید",
     subtitle: "یک مسیر انتخاب کنید یا پیام بنویسید.",
     phase: "تولید · PWA و بسته‌بندی",
@@ -220,7 +251,7 @@ export const copy = {
         ends in a visible result, never silence. */
     transcribing: "در حال تبدیل صدا به متن…",
     transcribeKeyMissing:
-      "رونویسی صدا به کلید Gemini نیاز دارد — هنوز گذاشته نشده. در Railway کلید GEMINI_API_KEY را بگذار و دوباره تلاش کن.",
+      "رونویسی صدا هنوز در دسترس نیست — مدل وصل نیست. فعلاً تایپ کن.",
     transcribeServerOld:
       "سرور هنوز نسخهٔ قدیمی را اجرا می‌کند، پس رونویسی سرور هنوز در دسترس نیست. فعلاً تایپ کن — با به‌روزرسانی بعدی سرور می‌آید.",
     transcribeServerBusy:
@@ -251,7 +282,7 @@ export const copy = {
     openAppUnmapped:
       "بانک یه اپ واحد نداره که بازش کنم — بگو اپ بانکت چیه تا بازش کنم.",
     openAppUnknown:
-      "اپی به اسم «{app}» نمی‌شناسم. اینستاگرام، یوتیوب، جیمیل، درایو، داکس، شیت یا تقویم رو می‌تونم باز کنم.",
+      "اپی به اسم «{app}» نمی‌شناسم. اینستاگرام، یوتیوب، جیمیل، یاهو میل، درایو، داکس، شیت یا تقویم رو می‌تونم باز کنم.",
     openAppError:
       "نتونستم «{app}» رو باز کنم — خودت بازش کن و بگو چی می‌بینی.",
     openAppUnavailable:
@@ -262,15 +293,13 @@ export const copy = {
     signInSetupNote:
       "ورود در حال راه‌اندازی است — با به‌روزرسانی بعدی برنامه می‌آید.",
     signInAction: "ورود",
+    authSetup: "راه‌اندازی ورود",
+    removeAttachment: "حذف پیوست",
     retryAction: "دوباره تلاش کن",
     providersOutdated:
       "ارائه‌دهندگان با به‌روزرسانی بعدی برنامه می‌آیند — سرور هنوز نسخهٔ قدیمی را اجرا می‌کند.",
     hubOutdated:
       "هاب با به‌روزرسانی بعدی برنامه می‌آید — سرور هنوز نسخهٔ قدیمی را اجرا می‌کند.",
-    orbListenHint: "برای صحبت، دایره را نگه دارید",
-    orbListening: "در حال شنیدن… برای توقف روی دایره بزنید",
-    orbHoldStop: "در حال ضبط — برای توقف رها کنید",
-    orbStarting: "در حال شروع شنیدن…",
     delayWizard: "باز کردن محاسبه Delay Repay",
     rightsWizard: "باز کردن نامه حقوق مصرف‌کننده",
     shieldWizard: "باز کردن سپر اضافه برداشت",
@@ -295,6 +324,39 @@ export const copy = {
     actionTravel: "سفر",
     actionHintTravel: "رزرو سفر با یک ضربه",
     actionHintRights: "خرید معیوب، حقوق شما",
+    /** Cascading deck (home redesign): the four card titles and the
+        radar's honest empty state. */
+    deckActionRadar: "رادار اقدام",
+    deckPending: "در انتظار",
+    deckQuickTools: "ابزارهای اقدام سریع",
+    deckDelegated: "2. نتایج واگذارشده",
+    deckConnected: "3. زمینه و حافظهٔ متصل",
+    statusActive: "فعال",
+    statusOffline: "آفلاین",
+    filterLabel: "پالایش",
+    filterAll: "همه",
+    filterOverdue: "عقب‌افتاده",
+    filterDueSoon: "نزدیک",
+    filterPending: "در انتظار",
+    radarItemsTitle: "موارد باز",
+    radarNoItems: "در این پالایش چیزی نیست.",
+    radarItemObligation: "مهلت",
+    radarItemPromise: "قول",
+    chatTitle: "گفت‌وگو",
+    toolMenu: "دربارهٔ این ابزار بیشتر",
+    scanRowTitle: "اسکن سند",
+    memoryGraphTitle: "برنامه‌های متصل",
+    memoryGraphHint: "روی یک گره بزن تا ببینی چه چیزی را تغذیه می‌کند.",
+    avatarLabel: "حساب",
+    railHome: "خانه",
+    railTools: "ابزارها",
+    railRadar: "رادار",
+    railDelegated: "واگذارشده",
+    railMemory: "حافظه",
+    railChat: "گفت‌وگو",
+    railContext: "زمینه",
+    railSignOut: "خروج",
+    radarEmpty: "برای دیدن مهلت‌ها، قول‌ها و پیگیری‌ها وارد شوید.",
     contextOpen: "زمینه محلی",
     contextClose: "بستن زمینه",
     contextTab: "زمینه",

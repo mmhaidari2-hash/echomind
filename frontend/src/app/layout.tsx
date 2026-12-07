@@ -39,7 +39,12 @@ const vazirmatn = Vazirmatn({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#090A0F",
+  // Round 10: explicit width/device-width + initial-scale — the
+  // export previously declared only themeColor/colorScheme/
+  // viewportFit, leaving the meta tag to Next.js defaults.
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#07090F",
   colorScheme: "dark",
   viewportFit: "cover",
 };

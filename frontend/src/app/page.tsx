@@ -2,11 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import ActionRail from "./components/ActionRail";
+import CascadingDeck, {
+  ConnectedContextBody,
+  DeckGrip,
+  QuickToolsBody,
+} from "./components/CascadingDeck";
+import ActionRadarCard, { type RadarFilter } from "./components/ActionRadarCard";
+import DesktopRail from "./components/DesktopRail";
+import DelegatedWork from "./components/DelegatedWork";
 import CommandBrief from "./components/CommandBrief";
 import { AuroraBackground, GlassPill } from "./components/Glass";
-import DelegatedWork from "./components/DelegatedWork";
-import HomeHub from "./components/HomeHub";
 import type { ContextWorkflow } from "./components/ActiveContextBar";
 import AssistantReply from "./components/AssistantReply";
 import AuthStatus from "./components/AuthStatus";
@@ -152,6 +157,87 @@ function answerForError(error: unknown, locale: Locale): string {
   return t.answerFailed;
 }
 
+/** The conversation thread, rendered once from the same state in
+    both places: the mobile feed (below the deck) and the desktop
+    Chat panel (column 3). One chat state, never two threads. */
+function ThreadMessages({
+  messages,
+  locale,
+  shellDir,
+  onDelayWizard,
+  onRightsWizard,
+  onShieldWizard,
+}: {
+  messages: ThreadMessage[];
+  locale: Locale;
+  shellDir: "ltr" | "rtl";
+  onDelayWizard: () => void;
+  onRightsWizard: () => void;
+  onShieldWizard: () => void;
+}) {
+  const t = copy[locale];
+  return (
+    <div className="flex flex-col gap-3" aria-live="polite">
+      {messages.map((message) => {
+        if (message.travelQuote) {
+          return (
+            <TravelApprovalCard
+              key={message.id}
+              locale={locale}
+              quote={message.travelQuote}
+            />
+          );
+        }
+        if (message.role === "assistant") {
+          return (
+            <AssistantReply
+              key={message.id}
+              title={message.title ?? "EchoMind"}
+              message={message.text}
+              steps={message.steps ?? []}
+              pillar={message.pillar ?? "consumer_rights"}
+              locale={locale}
+              pending={message.pending}
+              pendingLabel={t.thinking}
+              actionLabel={
+                !message.pending && message.pillar === "delay_repay"
+                  ? t.delayWizard
+                  : !message.pending && message.pillar === "consumer_rights"
+                    ? t.rightsWizard
+                    : !message.pending && message.pillar === "overdraft_shield"
+                      ? t.shieldWizard
+                      : undefined
+              }
+              onAction={
+                !message.pending && message.pillar === "delay_repay"
+                  ? onDelayWizard
+                  : !message.pending && message.pillar === "consumer_rights"
+                    ? onRightsWizard
+                    : !message.pending && message.pillar === "overdraft_shield"
+                      ? onShieldWizard
+                      : undefined
+              }
+            />
+          );
+        }
+        const dir = detectTextDirection(message.text, shellDir);
+        const isUser = message.role === "user";
+        return (
+          <article
+            key={message.id}
+            dir={dir}
+            className={`relative echomind-glass max-w-[85%] rounded-3xl px-4 py-3 text-base leading-7 ${
+              isUser ? "self-end text-ink" : "self-start text-red-300"
+            }`}
+          >
+            {message.text}
+          </article>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function HomePage() {
   const [locale, setLocale] = useState<Locale>("en");
   const [online, setOnline] = useState(false);
@@ -183,6 +269,9 @@ export default function HomePage() {
   const [lifeSnapshot, setLifeSnapshot] = useState<LifeSnapshot | null>(null);
   const [tagText, setTagText] = useState("");
   const [contextOpen, setContextOpen] = useState(false);
+  /** Radar filter, owned here so the header filter pill, the radar
+      card and the desktop radar all filter the same real data. */
+  const [radarFilter, setRadarFilter] = useState<RadarFilter>("all");
   const memory = useAssistantMemory();
   useAppViewport();
 
@@ -375,6 +464,10 @@ export default function HomePage() {
     // smooth behaviour is removed too (see globals.css).
     const scrollToBottom = () => {
       main.scrollTop = main.scrollHeight;
+      // Desktop: the thread also lives inside the Chat panel's own
+      // scroller — keep that one at the bottom too.
+      const panel = document.getElementById("echomind-desktop-thread");
+      if (panel) panel.scrollTop = panel.scrollHeight;
     };
     scrollToBottom();
     let timer = 0;
@@ -792,13 +885,84 @@ export default function HomePage() {
   const handleDelegateDraft = (text: string) => {
     setDraft(text);
     window.setTimeout(() => {
-      document.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+      // Two composers exist in the DOM on desktop (mobile dock +
+      // chat panel); focus the visible one, never a display:none
+      // textarea.
+      const visible = Array.from(document.querySelectorAll<HTMLTextAreaElement>("textarea")).find(
+        (el) => el.offsetParent !== null,
+      );
+      visible?.focus();
     }, 50);
   };
+
+  /** Focus the visible composer (rail Chat icon / desktop). */
+  const focusComposer = () => {
+    const visible = Array.from(document.querySelectorAll<HTMLTextAreaElement>("textarea")).find(
+      (el) => el.offsetParent !== null,
+    );
+    visible?.focus();
+  };
+
+  /** Rail / desktop scroll: bring a desktop section under the
+      sticky header inside the main scroller. */
+  const scrollToSection = (id: string) => {
+    const main = mainRef.current;
+    const el = document.getElementById(id);
+    if (!main || !el) return;
+    const header = document.querySelector(".echomind-sticky-header");
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 0;
+    main.scrollTop = main.scrollTop + (el.getBoundingClientRect().top - headerBottom) - 8;
+  };
+
+  /** Header filter pill: cycles All → Overdue → Due soon → Pending.
+      Never a dead button — it sets the same radarFilter the radar
+      card's own pills set. */
+  const cycleRadarFilter = () => {
+    setRadarFilter((prev) =>
+      prev === "all" ? "overdue" : prev === "overdue" ? "due_soon" : prev === "due_soon" ? "pending" : "all",
+    );
+  };
+  const radarFilterLabel =
+    radarFilter === "all"
+      ? t.filterAll
+      : radarFilter === "overdue"
+        ? t.filterOverdue
+        : radarFilter === "due_soon"
+          ? t.filterDueSoon
+          : t.filterPending;
   const memoryLabel = [preferences.home_station, tagText]
     .filter(Boolean)
     .join(" · ") || null;
   const documentLabel = activeDocument?.summary || activeDocument?.filename || null;
+
+  /* One suggestion-pick path for the composer chips AND the deck's
+     card 4 (Connected Context & Memory): a draft prefills the
+     composer, a pillar opens its wizard. */
+  const handleSuggestionPick = (item: { draft?: string; pillar?: PillarId }) => {
+    if (item.draft) setDraft(item.draft);
+    if (item.pillar === "delay_repay") {
+      setDelayPrefill({
+        origin: preferences.home_station,
+        destination: preferences.work_station,
+        operator: preferences.preferred_operator,
+      });
+      openDelayWizard();
+      return;
+    }
+    if (item.pillar === "consumer_rights") {
+      openRightsWizard();
+      return;
+    }
+    if (item.pillar === "overdraft_shield") {
+      openShieldWizard();
+    }
+  };
+  const suggestions = buildSuggestions(
+    locale,
+    preferences,
+    tagText.split(",").map((item) => item.trim()).filter(Boolean),
+    [...messages].reverse().find((item) => item.pillar)?.pillar,
+  );
 
   return (
     <div
@@ -807,32 +971,75 @@ export default function HomePage() {
       className={`echomind-app bg-obsidian ${locale === "fa" ? "font-fa" : "font-sans"}`}
     >
       <AuroraBackground />
-      <header className="echomind-glass-header z-20 shrink-0 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-4">
-        {/* Mockup top bar, two rows on a 360px phone: the wordmark +
-            AI ASSISTANT badge and the status pills on row one, the
-            Context pill and sign-in on row two. One row cannot fit
-            all six controls at 360px without clipping. */}
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-2">
-          <div className="flex w-full items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <p className="truncate text-lg font-bold tracking-tight text-ink">
-                {t.appName}
-              </p>
-              <span className="echomind-chip-glass shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.14em] text-gold">
-                AI Assistant
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <span
-                role="status"
-                aria-live="polite"
-                aria-label={online ? t.online : t.local}
-                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                  online ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" : "bg-gold"
-                }`}
-              />
+
+      {phoneOffline ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="shrink-0 border-b border-gold/30 bg-gold/10 px-4 py-2.5 text-center text-sm text-gold"
+        >
+          {t.offlineBanner}
+        </div>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        <DesktopRail
+          locale={locale}
+          onHome={() => {
+            mainRef.current?.scrollTo({ top: 0 });
+          }}
+          onScrollTo={scrollToSection}
+          onFocusComposer={focusComposer}
+          onOpenContext={() => setContextOpen(true)}
+        />
+        <main ref={mainRef} className="echomind-scroll min-w-0 flex-1 px-4 pb-[calc(env(safe-area-inset-bottom,24px)+88px)] sm:px-6 lg:pb-6">
+      <header className="echomind-glass-header echomind-sticky-header -mx-4 px-3 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] sm:-mx-6 sm:px-4 lg:px-6">
+        {/* Render-match header, two wrapping rows (three visual rows
+            on narrow phones, two on desktop). Row 1: wordmark + AI
+            ASSISTANT badge, then the filter pill + EN / فا toggle on
+            the end side. Row 2: Context + ACTIVE/OFFLINE (real
+            pingHealth state) + avatar + Sign in. PR #6's guarantee
+            is kept: every row is flex-wrap with min-w-0 / shrink-0
+            children and <420px tightening, so nothing clips at
+            320px CSS width with text at 1.33x or 1.5x — content
+            wraps to another line instead of clipping. */}
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-1.5 lg:max-w-7xl">
+          <div className="flex flex-wrap items-center gap-2 max-[420px]:gap-1">
+            <p className="shrink-0 whitespace-nowrap text-lg font-bold tracking-tight max-[420px]:text-[15px]">
+              {locale === "fa" ? (
+                <span className="text-gold">{t.appName}</span>
+              ) : (
+                <>
+                  <span className="text-gold">Echo</span>
+                  <span className="text-ink">Mind</span>
+                </>
+              )}
+            </p>
+            {/* Localised badge («دستیار هوشمند» in FA).
+                tracking/uppercase are LTR-only — letter spacing
+                disconnects joined Persian letters. */}
+            <span className="echomind-chip-glass shrink-0 rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase text-gold ltr:tracking-[0.08em]">
+              {t.tagline}
+            </span>
+            <div className="ms-auto flex shrink-0 items-center gap-1.5 max-[420px]:gap-1">
               <GlassPill
-                className="gap-1"
+                className="gap-1 px-2.5 max-[420px]:px-2 max-[420px]:text-[11px]"
+                aria-label={`${t.filterLabel}: ${radarFilterLabel}`}
+                onClick={cycleRadarFilter}
+              >
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden className="h-3.5 w-3.5 shrink-0 text-gold">
+                  <path d="M4 5h16l-6.5 7.5V19l-3 1.5v-8L4 5Z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+                </svg>
+                {/* Value only — the "Filter:" prefix lives in the
+                    aria-label below. The full "پالایش: عقب‌افتاده"
+                    label made this end group ~22px too wide at
+                    320px / 1.5x / FA and clipped the lang pill; the
+                    funnel icon + the radar card's own pills still
+                    name the filter. Same button, same cycle handler. */}
+                <span className="whitespace-nowrap">{radarFilterLabel}</span>
+              </GlassPill>
+              <GlassPill
+                className="gap-1 px-2.5 max-[420px]:gap-0.5 max-[420px]:px-1.5 max-[420px]:text-[11px]"
                 aria-label={t.langToggle}
                 onClick={() => setLocale((prev) => (prev === "en" ? "fa" : "en"))}
               >
@@ -846,9 +1053,9 @@ export default function HomePage() {
               </GlassPill>
             </div>
           </div>
-          <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-[420px]:gap-1">
             <GlassPill
-              className="relative"
+              className="relative gap-1 px-2.5 max-[420px]:px-2 max-[420px]:text-[11px]"
               aria-label={t.contextOpen}
               aria-expanded={contextOpen}
               onClick={() => setContextOpen(true)}
@@ -858,69 +1065,182 @@ export default function HomePage() {
                 <span className="ms-1.5 inline-block h-1.5 w-1.5 rounded-full bg-gold-light" />
               ) : null}
             </GlassPill>
-            <AuthStatus />
+            <span
+              role="status"
+              aria-live="polite"
+              aria-label={online ? t.online : t.local}
+              className={`echomind-chip-glass flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] font-bold max-[420px]:min-h-9 max-[420px]:px-2 ${
+                online ? "text-emerald-300" : "text-gold"
+              }`}
+            >
+              <span
+                aria-hidden
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  online ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" : "bg-gold"
+                }`}
+              />
+              {online ? t.statusActive : t.statusOffline}
+            </span>
+            <div className="ms-auto flex shrink-0 items-center gap-1.5 max-[420px]:gap-1">
+              <AuthStatus locale={locale} />
+            </div>
           </div>
         </div>
       </header>
-
-      {phoneOffline ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="shrink-0 border-b border-gold/30 bg-gold/10 px-4 py-2.5 text-center text-sm text-gold"
-        >
-          {t.offlineBanner}
-        </div>
-      ) : null}
-
-      <main ref={mainRef} className="echomind-scroll px-4 pb-[calc(env(safe-area-inset-bottom,24px)+88px)] pt-3 sm:px-6">
-        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-          {/* First screen (mockup): the wordmark lives in the header
-              now, so the hero is the subtitle + the golden orb,
-              centred in the viewport with a clear gap below the top
-              bar — never pushed down or half-clipped behind the
-              composer. A deterministic 100dvh block (viewport −
-              header − composer), content centred, so there is no
-              dead black void above the orb and no black intermediate
-              state while scrolling. */}
-          <section
-            className="relative flex min-h-[calc(var(--app-height,100dvh)-13rem)] flex-col items-center justify-center gap-4 pt-2"
-            aria-label={t.greeting}
-          >
-            <p className="echomind-fade-up relative mx-auto max-w-xl text-center text-sm leading-6 text-muted">
-              {t.subtitle}
-            </p>
-            <HomeHub lang={locale} thinking={sending} executing={authorityBusy || pendingAction !== null} />
-          </section>
-
-          {/* Cards cascade below the orb like the Apple site: the
-              suggested next step, then what EchoMind is doing for
-              the owner, then the engines. */}
+        <div className="echomind-feed mx-auto flex w-full max-w-3xl flex-col gap-5 pt-3 lg:max-w-7xl">
+          {/* Home is the cascading deck now (the orb is gone):
+              Today's brief first — it stays above the deck by the
+              owner's 1 Dec decision — then the four deck cards, now
+              in render order: Quick Action Tools, Action Radar,
+              Delegated Outcomes, Connected Context & Memory. On
+              desktop (lg:) the same cards reappear as a static
+              3-column grid with a Chat panel; the deck machine is
+              off there, all cards expanded. */}
           <CommandBrief locale={locale} onOpenPillar={(pillar) => openParsedPillar(pillar)} />
-          <DelegatedWork lang={locale} onDelegateDraft={handleDelegateDraft} />
+          <div className="lg:hidden">
+            <CascadingDeck
+              locale={locale}
+              snapshot={lifeSnapshot}
+              onLifeChanged={async () => {
+                const next = await getLifeSnapshot();
+                setLifeSnapshot(next);
+              }}
+              onDelay={() => {
+                setDelayPrefill({
+                  origin: preferences.home_station,
+                  destination: preferences.work_station,
+                  operator: preferences.preferred_operator,
+                });
+                openDelayWizard();
+              }}
+              onShield={() => {
+                setShieldPrefill(null);
+                openShieldWizard();
+              }}
+              onScan={openScan}
+              onTravel={openTravel}
+              radarFilter={radarFilter}
+              onRadarFilterChange={setRadarFilter}
+              onDelegateDraft={handleDelegateDraft}
+              suggestions={suggestions}
+              onPickSuggestion={handleSuggestionPick}
+            />
+          </div>
 
-          <ActionRail
-            locale={locale}
-            active={workflow}
-            onDelay={() => {
-              setDelayPrefill({
-                origin: preferences.home_station,
-                destination: preferences.work_station,
-                operator: preferences.preferred_operator,
-              });
-              openDelayWizard();
-            }}
-            onShield={() => {
-              setShieldPrefill(null);
-              openShieldWizard();
-            }}
-            onScan={openScan}
-            onTravel={openTravel}
-            onRights={() => {
-              setRightsPrefill(null);
-              openRightsWizard();
-            }}
-          />
+          {/* Desktop (≥1024px): 3-column grid. Column 1 = Tools
+              vertical stack; column 2 = Radar on top, Delegated +
+              Memory side-by-side below; column 3 = Chat panel with
+              the real thread and the same ChatInput submit path.
+              Same card components and handlers as mobile — no
+              desktop-only copies of the logic. */}
+          <div className="hidden lg:grid lg:grid-cols-[minmax(0,230px)_minmax(0,1fr)_minmax(320px,380px)] lg:items-start lg:gap-4">
+            <section id="echomind-desktop-tools" aria-label={t.deckQuickTools} className="deck-card echomind-desktop-card scroll-mt-3">
+              <div className="deck-card-header">
+                <DeckGrip />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight text-ink">
+                  {t.deckQuickTools}
+                </span>
+              </div>
+              <QuickToolsBody
+                locale={locale}
+                onDelay={() => {
+                  setDelayPrefill({
+                    origin: preferences.home_station,
+                    destination: preferences.work_station,
+                    operator: preferences.preferred_operator,
+                  });
+                  openDelayWizard();
+                }}
+                onShield={() => {
+                  setShieldPrefill(null);
+                  openShieldWizard();
+                }}
+                onScan={openScan}
+                onTravel={openTravel}
+                layout="column"
+              />
+            </section>
+
+            <div className="flex min-w-0 flex-col gap-4">
+              <section id="echomind-desktop-radar" aria-label={t.deckActionRadar} className="deck-card echomind-desktop-card scroll-mt-3">
+                <div className="deck-card-header">
+                  <DeckGrip />
+                  <span className="min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight text-ink">
+                    {t.deckActionRadar}
+                  </span>
+                </div>
+                <ActionRadarCard
+                  locale={locale}
+                  snapshot={lifeSnapshot}
+                  onChanged={async () => {
+                    const next = await getLifeSnapshot();
+                    setLifeSnapshot(next);
+                  }}
+                  filter={radarFilter}
+                  onFilterChange={setRadarFilter}
+                />
+              </section>
+              <div className="grid grid-cols-2 items-start gap-4">
+                <section id="echomind-desktop-delegated" aria-label={t.deckDelegated} className="deck-card echomind-desktop-card min-w-0 scroll-mt-3">
+                  <div className="deck-card-header">
+                    <DeckGrip />
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight text-ink">
+                      {t.deckDelegated}
+                    </span>
+                  </div>
+                  <DelegatedWork lang={locale} onDelegateDraft={handleDelegateDraft} bare />
+                </section>
+                <section id="echomind-desktop-memory" aria-label={t.deckConnected} className="deck-card echomind-desktop-card min-w-0 scroll-mt-3">
+                  <div className="deck-card-header">
+                    <DeckGrip />
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight text-ink">
+                      {t.deckConnected}
+                    </span>
+                  </div>
+                  <ConnectedContextBody
+                    locale={locale}
+                    suggestions={suggestions}
+                    onPickSuggestion={handleSuggestionPick}
+                  />
+                </section>
+              </div>
+            </div>
+
+            <section id="echomind-desktop-chat" aria-label={t.chatTitle} className="deck-card echomind-desktop-card flex min-h-[480px] flex-col scroll-mt-3">
+              <div className="deck-card-header">
+                <DeckGrip />
+                <span className="min-w-0 flex-1 truncate text-[15px] font-bold tracking-tight text-ink">
+                  {t.chatTitle}
+                </span>
+              </div>
+              <div id="echomind-desktop-thread" className="echomind-desktop-chat-thread min-h-0 flex-1 overflow-y-auto px-4 pb-3">
+                {messages.length > 0 ? (
+                  <ThreadMessages
+                    messages={messages}
+                    locale={locale}
+                    shellDir={shellDir}
+                    onDelayWizard={openDelayWizard}
+                    onRightsWizard={openRightsWizard}
+                    onShieldWizard={openShieldWizard}
+                  />
+                ) : (
+                  <p className="py-3 text-sm leading-relaxed text-muted">{t.emptyThread}</p>
+                )}
+              </div>
+              <div className="shrink-0 px-2 pb-2">
+                <ChatInput
+                  locale={locale}
+                  value={draft}
+                  onChange={setDraft}
+                  onSend={(payload) => {
+                    void handleSend(payload);
+                  }}
+                  disabled={sending}
+                  composerId="echomind-composer-desktop"
+                />
+              </div>
+            </section>
+          </div>
 
           {/* Zero-height anchor at the top of the wizard surfaces
               (round 5): scrollToSurface() brings an opened wizard
@@ -1036,68 +1356,24 @@ export default function HomePage() {
           ) : null}
 
           {messages.length > 0 ? (
-            <section className="flex flex-col gap-3" aria-live="polite">
-              {messages.map((message) => {
-                if (message.travelQuote) {
-                  return (
-                    <TravelApprovalCard
-                      key={message.id}
-                      locale={locale}
-                      quote={message.travelQuote}
-                    />
-                  );
-                }
-                if (message.role === "assistant") {
-                  return (
-                    <AssistantReply
-                      key={message.id}
-                      title={message.title ?? "EchoMind"}
-                      message={message.text}
-                      steps={message.steps ?? []}
-                      pillar={message.pillar ?? "consumer_rights"}
-                      locale={locale}
-                      pending={message.pending}
-                      pendingLabel={t.thinking}
-                      actionLabel={
-                        !message.pending && message.pillar === "delay_repay"
-                          ? t.delayWizard
-                          : !message.pending && message.pillar === "consumer_rights"
-                            ? t.rightsWizard
-                            : !message.pending && message.pillar === "overdraft_shield"
-                              ? t.shieldWizard
-                              : undefined
-                      }
-                      onAction={
-                        !message.pending && message.pillar === "delay_repay"
-                          ? openDelayWizard
-                          : !message.pending && message.pillar === "consumer_rights"
-                            ? openRightsWizard
-                            : !message.pending && message.pillar === "overdraft_shield"
-                              ? openShieldWizard
-                              : undefined
-                      }
-                    />
-                  );
-                }
-                const dir = detectTextDirection(message.text, shellDir);
-                const isUser = message.role === "user";
-                return (
-                  <article
-                    key={message.id}
-                    dir={dir}
-                    className={`relative echomind-glass max-w-[85%] rounded-3xl px-4 py-3 text-base leading-7 ${
-                      isUser ? "self-end text-ink" : "self-start text-red-300"
-                    }`}
-                  >
-                    {message.text}
-                  </article>
-                );
-              })}
+            <section className="flex flex-col gap-3 lg:hidden" aria-label={t.chatTitle}>
+              <ThreadMessages
+                messages={messages}
+                locale={locale}
+                shellDir={shellDir}
+                onDelayWizard={openDelayWizard}
+                onRightsWizard={openRightsWizard}
+                onShieldWizard={openShieldWizard}
+              />
             </section>
           ) : null}
         </div>
       </main>
+      </div>
 
+      {/* Mobile floating bottom dock — hidden on desktop, where the
+          same ChatInput lives at the foot of the Chat panel. */}
+      <div className="shrink-0 lg:hidden">
       <ChatInput
         locale={locale}
         value={draft}
@@ -1109,34 +1385,12 @@ export default function HomePage() {
         leading={
           <ContextualSuggestions
             locale={locale}
-            suggestions={buildSuggestions(
-              locale,
-              preferences,
-              tagText.split(",").map((item) => item.trim()).filter(Boolean),
-              [...messages].reverse().find((item) => item.pillar)?.pillar,
-            )}
-            onPick={(item) => {
-              if (item.draft) setDraft(item.draft);
-              if (item.pillar === "delay_repay") {
-                setDelayPrefill({
-                  origin: preferences.home_station,
-                  destination: preferences.work_station,
-                  operator: preferences.preferred_operator,
-                });
-                openDelayWizard();
-                return;
-              }
-              if (item.pillar === "consumer_rights") {
-                openRightsWizard();
-                return;
-              }
-              if (item.pillar === "overdraft_shield") {
-                openShieldWizard();
-              }
-            }}
+            suggestions={suggestions}
+            onPick={handleSuggestionPick}
           />
         }
       />
+      </div>
       <ContextDrawer
         open={contextOpen}
         onClose={() => setContextOpen(false)}

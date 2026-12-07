@@ -155,7 +155,89 @@ for (const [text, appId] of faOpenTransliterated) {
   });
 }
 
+// ---- parser: fix 30 Nov 2026 — qualifiers + possessives ----
+// Mahdi typed «آخرین جیمیل‌مو باز کن» and the app said it does not
+// know that app. The qualifier («آخرین») and possessive («مو»)
+// around the real name must not hide it.
+const faQualified = [
+  ["آخرین جیمیل‌مو باز کن", "gmail"],
+  ["جیمیل‌مو باز کن", "gmail"],
+  ["باز کن جیمیل‌مو", "gmail"],
+  ["اوپن جیمیل‌مو", "gmail"],
+  ["آخرین اینستاگرام رو باز کن", "instagram"],
+  ["ایمیلم رو باز کن", "gmail"],
+  ["آخرین ایمیلم رو باز کن", "gmail"],
+  ["open my latest gmail", "gmail"],
+  ["open my email", "gmail"],
+];
+for (const [text, appId] of faQualified) {
+  await check(`qualified "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
+// ---- parser: flexible keywords, 30 Nov 2026 — Yahoo + fillers ----
+// Mahdi: "flexible باشه، باید کلمات کلیدی رو بشناسه" — people phrase
+// it differently every time («یاهو وسطی رو باز کن»، «یاهو اینو باز کن»).
+const faFlexible = [
+  ["یاهو رو باز کن", "yahoo"],
+  ["یاهو وسطی رو باز کن", "yahoo"],
+  ["یاهو اینو باز کن", "yahoo"],
+  ["یاهو میل رو باز کن", "yahoo"],
+  ["اوپن یاهو", "yahoo"],
+  ["باز کن یاهو", "yahoo"],
+  ["یه جیمیل باز کن", "gmail"],
+  ["جیمیل آخرین رو باز کن", "gmail"],
+  ["اینستاگرام هم باز کن", "instagram"],
+  ["یوتیوب مثلا باز کن", "youtube"],
+];
+for (const [text, appId] of faFlexible) {
+  await check(`flexible "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
+// ---- parser: fix 6 Dec 2026 — typos, «منو», question form ----
+// Mahdi's phone test: «ایمل منو باز کن» (typo of «ایمیل») was not
+// recognised, and «می‌تونی جیمیل منو باز کنی» fell through to chat.
+// The synonym table, the «منو» qualifier, the question form and a
+// narrow edit-distance step must open Gmail for all of these.
+const faPhoneTest20261206 = [
+  ["ایمل منو باز کن", "gmail"],
+  ["ایمیل منو باز کن", "gmail"],
+  ["ایمل رو باز کن", "gmail"],
+  ["می‌تونی جیمیل منو باز کنی", "gmail"],
+  ["میتونی ایمل رو باز کنی", "gmail"],
+  ["می‌تونی ایمیلم رو باز کنی؟", "gmail"],
+  ["جیمیل رو بازش کن", "gmail"],
+  ["اینستا رو باز کنی", "instagram"],
+  ["جمیل رو باز کن", "gmail"],
+  ["اینستاگرم رو باز کن", "instagram"],
+  ["can you open gmail", "gmail"],
+  ["can you open my email", "gmail"],
+];
+for (const [text, appId] of faPhoneTest20261206) {
+  await check(`phone-test 2026-12-06 "${text}" -> open ${appId}`, () => {
+    assert.deepEqual(parseOpenAppCommand(text), {
+      kind: "open",
+      appId,
+    });
+  });
+}
+
 // ---- parser: unknown apps ----
+await check('FA "آخرین فایل رو باز کن" -> unknown "فایل"', () => {
+  assert.deepEqual(parseOpenAppCommand("آخرین فایل رو باز کن"), {
+    kind: "unknown",
+    name: "فایل",
+  });
+});
 await check('EN "open foo" -> unknown "foo"', () => {
   assert.deepEqual(parseOpenAppCommand("open foo"), {
     kind: "unknown",
@@ -176,6 +258,9 @@ const notCommands = [
   "open the drive to the airport",
   "I want to open instagram",
   "اینستاگرام چیه؟",
+  "می‌تونی برام یه شعر بگی",
+  "می‌تونی جیمیل منو چک کنی",
+  "ایمل چیه",
   "open the document for my claim",
   "",
   "   ",
@@ -246,6 +331,35 @@ await check("installed instagram -> opened via package", async () => {
   assert.deepEqual(calls, [
     ["canOpenUrl", "com.instagram.android"],
     ["openUrl", "com.instagram.android"],
+  ]);
+});
+
+await check("installed yahoo -> opened via package", async () => {
+  const { calls, deps } = stubDeps({
+    canOpen: { "com.yahoo.mobile.client.android.mail": true },
+    open: { "com.yahoo.mobile.client.android.mail": true },
+  });
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("yahoo"), {
+    ok: true,
+    appId: "yahoo",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.yahoo.mobile.client.android.mail"],
+    ["openUrl", "com.yahoo.mobile.client.android.mail"],
+  ]);
+});
+
+await check("yahoo not installed -> not-installed", async () => {
+  const { calls, deps } = stubDeps();
+  const service = createAppLauncher(deps);
+  assert.deepEqual(await service.openApp("yahoo"), {
+    ok: false,
+    appId: "yahoo",
+    reason: "not-installed",
+  });
+  assert.deepEqual(calls, [
+    ["canOpenUrl", "com.yahoo.mobile.client.android.mail"],
   ]);
 });
 

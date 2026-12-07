@@ -187,7 +187,7 @@ export default function ProvidersPanel({ locale }: { locale: Locale }) {
             const dirty =
               draft.name !== slot.name || draft.model !== slot.model || draft.endpoint !== slot.endpoint;
             return (
-              <li key={slot.id} className="w-full min-w-0 rounded-xl border border-white/[0.09] bg-white/[0.05] p-3">
+              <li key={slot.id} className="w-full min-w-0 echomind-glass rounded-xl p-3">
                 <div className="flex min-w-0 items-center justify-between gap-2">
                   <p className="min-w-0 flex-1 text-sm font-semibold text-ink [overflow-wrap:break-word]">
                     {isEmpty ? t.providersEmptySlot : slot.name}
@@ -209,7 +209,7 @@ export default function ProvidersPanel({ locale }: { locale: Locale }) {
                         onChange={(event) =>
                           setDrafts((prev) => ({ ...prev, [slot.id]: { ...draft, name: event.target.value } }))
                         }
-                        className="mt-1 w-full rounded-lg border border-white/[0.09] bg-white/[0.04] px-2 py-1.5 text-sm text-ink"
+                        className="mt-1 w-full echomind-glass-input rounded-lg px-2 py-1.5 text-sm text-ink"
                       />
                     </label>
                   )}
@@ -222,7 +222,7 @@ export default function ProvidersPanel({ locale }: { locale: Locale }) {
                       onChange={(event) =>
                         setDrafts((prev) => ({ ...prev, [slot.id]: { ...draft, model: event.target.value } }))
                       }
-                      className="mt-1 w-full rounded-lg border border-white/[0.09] bg-white/[0.04] px-2 py-1.5 font-mono text-sm text-ink"
+                      className="mt-1 w-full echomind-glass-input rounded-lg px-2 py-1.5 font-mono text-sm text-ink"
                     />
                   </label>
                   <label className="text-xs text-muted">
@@ -234,7 +234,7 @@ export default function ProvidersPanel({ locale }: { locale: Locale }) {
                       onChange={(event) =>
                         setDrafts((prev) => ({ ...prev, [slot.id]: { ...draft, endpoint: event.target.value } }))
                       }
-                      className="mt-1 w-full rounded-lg border border-white/[0.09] bg-white/[0.04] px-2 py-1.5 font-mono text-sm text-ink"
+                      className="mt-1 w-full echomind-glass-input rounded-lg px-2 py-1.5 font-mono text-sm text-ink"
                     />
                   </label>
                   <label className="text-xs text-muted">
@@ -251,7 +251,7 @@ export default function ProvidersPanel({ locale }: { locale: Locale }) {
                         onChange={(event) =>
                           setKeys((prev) => ({ ...prev, [slot.id]: event.target.value }))
                         }
-                        className="min-w-0 flex-1 rounded-lg border border-white/[0.09] bg-white/[0.04] px-2 py-1.5 text-sm text-ink"
+                        className="min-w-0 flex-1 echomind-glass-input rounded-lg px-2 py-1.5 text-sm text-ink"
                       />
                       <button
                         type="button"

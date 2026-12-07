@@ -185,9 +185,9 @@ export function useSpeechRecognition({
       a visible error instead of silence. */
   const [starting, setStarting] = useState(false);
   /** Round 9 — true while a recorded server utterance is being
-      transcribed. The mic is not recording then (the orb is back to
-      gold), but the voice attempt is not over: the transcript is
-      still on its way, and a new press must wait for it. */
+      transcribed. The mic is not recording then (the mic button is
+      back to gold), but the voice attempt is not over: the transcript
+      is still on its way, and a new press must wait for it. */
   const [transcribing, setTranscribing] = useState(false);
   /** Round 9 — the current session records with MediaRecorder and
       transcribes on the server instead of the native recognizer. */

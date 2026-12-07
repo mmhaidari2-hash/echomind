@@ -84,19 +84,20 @@ def test_confirm_with_nothing_proposed_says_so() -> None:
     assert "منتظر تایید نیست" in reply.message
 
 
-def test_unknown_message_gets_gemini_guidance_without_key(monkeypatch) -> None:
-    # Mahdi's always-answer rule: with no Gemini key, an open-ended
-    # message gets the missing-key guidance (naming the key and the two
-    # steps) instead of the generic pack reply. The pack fallback itself
-    # still exists for a configured model that returns nothing — see
-    # test_always_answer.py.
+def test_unknown_message_gets_no_model_guidance(monkeypatch) -> None:
+    # Mahdi's always-answer rule: with no model connected, an
+    # open-ended message gets the honest no-model guidance instead of
+    # the generic pack reply — and never key-creation instructions
+    # (6 Dec 2026 rule). The pack fallback itself still exists for a
+    # configured model that returns nothing — see test_always_answer.py.
     from app.services import guidance
 
     monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
     reply = _chat("user-a", "what is the meaning of life?")
     assert reply.engine == "guidance"
-    assert "Gemini" in reply.message
-    assert "aistudio.google.com/apikey" in reply.message
+    assert "no model is connected" in reply.message
+    assert "aistudio" not in reply.message
+    assert "Railway" not in reply.message
     assert reply.message  # a real answer, never a blank
 
 

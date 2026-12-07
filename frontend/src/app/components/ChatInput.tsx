@@ -42,6 +42,9 @@ type ChatInputProps = {
   onSend: (payload: { text: string; attachments: File[] }) => void;
   disabled?: boolean;
   leading?: ReactNode;
+  /** Textarea id — the desktop chat panel mounts a second ChatInput,
+      so it passes its own id; duplicate ids would break labels. */
+  composerId?: string;
 };
 
 function IconMic({ className }: { className?: string }) {
@@ -237,6 +240,7 @@ export default function ChatInput({
   onSend,
   disabled = false,
   leading,
+  composerId = "echomind-composer",
 }: ChatInputProps) {
   const t = copy[locale];
   const fallbackDir = localeDir(locale);
@@ -268,7 +272,8 @@ export default function ChatInput({
   const listeningRef = useRef(false);
   const startingRef = useRef(false);
   /** Whether the current listen session was started by a hold or a
-      tap — the orb's teacher line reads it from the event below. */
+      tap — the composer's listening notice reads it from the event
+      below. */
   const listenModeRef = useRef<"hold" | "tap">("tap");
   /** Hold-to-talk press bookkeeping (mic button). */
   const micPressStartRef = useRef(0);
@@ -409,19 +414,17 @@ export default function ChatInput({
     startingRef.current = starting;
   }, [starting]);
 
-  /** Home-screen widget / persistent notification / ?listen=1 / the
-      golden orb: start listening without hunting for the mic button.
+  /** Home-screen widget / persistent notification / ?listen=1:
+      start listening without hunting for the mic button.
       The request arrives as a window event when the app is already
       open, and as a sessionStorage flag (set by NativeShell before
       this component mounted) on a cold start from the widget — both
       funnel into the same start path as the mic button, and the
       existing error notice covers mic-denied / unsupported honestly.
       The flag is consumed once and expires after 60s, so a stale
-      request never starts the mic on a later visit. The orb also
-      sends a stop request (tapping it again while listening stops).
-      A stop request is honoured unconditionally — it must cancel
-      even a start that is still pending, which the tap-toggle could
-      not do in round 3. */
+      request never starts the mic on a later visit. A stop request
+      is honoured unconditionally — it must cancel even a start that
+      is still pending, which the tap-toggle could not do in round 3. */
   useEffect(() => {
     const FLAG = LISTEN_REQUEST;
     const consumeFlag = (): boolean => {
@@ -466,8 +469,9 @@ export default function ChatInput({
       // Unconditional: a stop request must cancel even a pending start.
       stopListening();
     };
-    // Round 10 — mode-only: the orb's tap-release retargets the
-    // teacher line without starting anything (see HomeHub).
+    // Round 10 — mode-only: the mic's tap-release retargets the
+    // listening notice's mode without starting anything (see the
+    // LISTEN_MODE handler above).
     const onMode = (event: Event) => {
       const mode = (event as CustomEvent<{ mode?: "hold" | "tap" }>).detail
         ?.mode;
@@ -594,10 +598,11 @@ export default function ChatInput({
     if (!micPressedRef.current) return;
     micPressedRef.current = false;
     setMicPressed(false);
-    // Round 10 — same latent race as the orb's click restart: the
-    // click after a hold of 600ms+ would reach onMicClick (the
-    // 600ms guard measures from pointerdown) and toggleListening
-    // would restart the session the release had just stopped.
+    // Round 10 — same latent race as the mic button's click
+    // restart: the click after a hold of 600ms+ would reach
+    // onMicClick (the 600ms guard measures from pointerdown) and
+    // toggleListening would restart the session the release had
+    // just stopped.
     // Refresh the handled timestamp so the guard suppresses it;
     // a keyboard / assistive click (no pointer events) still works.
     micPressHandledRef.current = Date.now();
@@ -609,7 +614,7 @@ export default function ChatInput({
       return;
     }
     // A quick tap: the session keeps listening in tap mode — correct
-    // the mode the orb's teacher line reads.
+    // the mode the composer's listening notice reads.
     if (listeningRef.current || startingRef.current) {
       listenModeRef.current = "tap";
       window.dispatchEvent(
@@ -713,7 +718,7 @@ export default function ChatInput({
                 <button
                   type="button"
                   className="rounded-full p-0.5 text-muted hover:text-ink"
-                  aria-label="Remove attachment"
+                  aria-label={t.removeAttachment}
                   onClick={() => removeAttachment(item.id)}
                 >
                   <IconClose className="h-3.5 w-3.5" />
@@ -723,7 +728,7 @@ export default function ChatInput({
           </ul>
         ) : null}
 
-        <div className="echomind-glass-bevel flex min-h-[3.5rem] items-center gap-0.5 rounded-full px-1.5 py-1.5 sm:gap-1 sm:px-2">
+        <div className="echomind-glass-bevel flex min-h-[3.5rem] items-center gap-0.5 rounded-full px-1.5 py-1.5 max-[420px]:px-1 sm:gap-1 sm:px-2">
           <div className="relative shrink-0" ref={attachMenuRef}>
             <button
               type="button"
@@ -731,9 +736,9 @@ export default function ChatInput({
               aria-expanded={attachOpen}
               disabled={disabled}
               onClick={() => setAttachOpen((open) => !open)}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-40 sm:h-11 sm:w-11"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-40 max-[420px]:h-7 max-[420px]:w-7 sm:h-11 sm:w-11"
             >
-              <IconPaperclip className="h-5 w-5" />
+              <IconPaperclip className="h-5 w-5 max-[420px]:h-4 max-[420px]:w-4" />
             </button>
             {attachOpen ? (
               <div
@@ -795,11 +800,38 @@ export default function ChatInput({
             />
           </div>
 
-          <label className="sr-only" htmlFor="echomind-composer">
+          {/* Visible photo button (render-match): the photo picker
+              used to hide behind the paperclip menu — this button
+              calls the same pickPhotoFromLibrary directly. */}
+          <button
+            type="button"
+            aria-label={t.photoLibrary}
+            disabled={disabled}
+            onClick={() => void pickPhotoFromLibrary()}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted transition hover:text-gold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:opacity-40 max-[420px]:h-7 max-[420px]:w-7 sm:h-11 sm:w-11"
+          >
+            <IconPhoto className="h-5 w-5 max-[420px]:h-4 max-[420px]:w-4" />
+          </button>
+
+          <label className="sr-only" htmlFor={composerId}>
             {t.placeholder}
           </label>
+          {/* Cascading deck: padding-inline-end reserves the mic +
+              send width (100px) so typed text and the placeholder
+              can never run up against — or look collided with — the
+              buttons, in LTR and RTL alike (logical property
+              mirrors). The ≤380px placeholder shrink in globals.css
+              stays. Below 380px the attach/mic/send buttons shrink
+              (28/30/30px) and the pill loses 4px of side padding:
+              at 360px the field has 336 − 12 − (28 + 30 + 30) − 6
+              − 100 = 130px for text, and the placeholder measures
+              119px in both languages (real-font measurement) — the
+              full "Message EchoMind…" fits. The shrink runs to
+              420px, not 380px: at 381–420px the buttons are
+              full-size while the placeholder is 15px, so without
+              the extension it clips ~4px there (measured). */}
           <textarea
-            id="echomind-composer"
+            id={composerId}
             ref={textareaRef}
             dir={dir}
             lang={dir === "rtl" ? "fa" : "en"}
@@ -807,7 +839,7 @@ export default function ChatInput({
             value={value}
             disabled={disabled}
             placeholder={t.placeholder}
-            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent px-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none sm:px-1 sm:text-[16px] ${
+            className={`max-h-11 min-h-[2.75rem] min-w-0 flex-1 resize-none overflow-y-auto whitespace-nowrap bg-transparent pe-[100px] ps-0.5 py-2.5 text-[15px] leading-6 text-ink placeholder:text-muted focus:outline-none max-[420px]:pe-[72px] max-[420px]:ps-0 sm:text-[16px] ${
               dir === "rtl" ? "font-fa" : ""
             }`}
             onChange={(event) => onChange(event.target.value)}
@@ -829,7 +861,7 @@ export default function ChatInput({
             onPointerLeave={endMicPress}
             onClick={onMicClick}
             onContextMenu={(event) => event.preventDefault()}
-            className={`relative flex h-10 w-10 shrink-0 touch-none select-none items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 sm:h-11 sm:w-11 ${
+            className={`relative flex h-10 w-10 shrink-0 touch-none select-none items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 max-[420px]:h-[30px] max-[420px]:w-[30px] sm:h-11 sm:w-11 ${
               micRecording
                 ? "echomind-medallion-recording"
                 : "echomind-medallion"
@@ -851,7 +883,7 @@ export default function ChatInput({
 
           <button
             type="button"
-            className="echomind-medallion-gold flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:cursor-not-allowed disabled:opacity-40 sm:h-11 sm:w-11"
+            className="echomind-medallion-gold flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60 disabled:cursor-not-allowed disabled:opacity-40 max-[420px]:h-[30px] max-[420px]:w-[30px] sm:h-11 sm:w-11"
             aria-label={t.send}
             disabled={!canSend}
             onClick={submit}
