@@ -19,7 +19,9 @@
     <!-- Round 8: package visibility for AppLauncher.canOpenUrl on
          Android 11+ — without these, the system reports every app as
          "not installed" even when it is installed. Packages cover the
-         launch check; intents cover the URL-scheme fallback. -->
+         launch check; intents cover the URL-scheme fallback.
+         7 Dec 2026: Chrome, WhatsApp, Telegram, Maps, Settings
+         added with the open-app table. -->
     <queries>
         <package android:name="com.instagram.android" />
         <package android:name="com.google.android.youtube" />
@@ -29,6 +31,11 @@
         <package android:name="com.google.android.apps.docs.editors.docs" />
         <package android:name="com.google.android.apps.docs.editors.sheets" />
         <package android:name="com.google.android.calendar" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.android.settings" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="instagram" />
@@ -40,6 +47,18 @@
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="googlegmail" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="googlechrome" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="whatsapp" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tg" />
         </intent>
     </queries>
 
