@@ -346,6 +346,13 @@ const faNaturalVerbs = [
   ["برو به تنظیمات", "settings"],
   ["go to chrome", "chrome"],
   ["go to whatsapp", "whatsapp"],
+  ["bring up chrome", "chrome"],
+  ["pull up instagram", "instagram"],
+  ["show me gmail", "gmail"],
+  ["show me my email", "gmail"],
+  ["take me to maps", "maps"],
+  ["open up telegram", "telegram"],
+  ["open my chrome", "chrome"],
 ];
 for (const [text, appId] of faNaturalVerbs) {
   await check(`natural verbs 2026-12-07 "${text}" -> open ${appId}`, () => {
@@ -457,6 +464,18 @@ const mahdiHardOpen = [
   ["کروم رو بازش کن", "chrome"],
   ["بریم اینستا", "instagram"],
   ["واتساپو بیار", "whatsapp"],
+  // English colloquial parity (7 Dec 2026): English is the market,
+  // Persian the moat — the same tolerance must hold in English.
+  ["go to chrome", "chrome"],
+  ["bring up chrome", "chrome"],
+  ["open my chrome", "chrome"],
+  ["show me gmail", "gmail"],
+  ["chrome", "chrome"],
+  ["can you open whatsapp", "whatsapp"],
+  ["take me to maps", "maps"],
+  ["pull up instagram", "instagram"],
+  ["open up telegram", "telegram"],
+  ["برو به chrome", "chrome"],
 ];
 for (const [text, appId] of mahdiHardOpen) {
   await hardCheck(`"${text}" -> open ${appId}`, () => {
@@ -477,6 +496,9 @@ const mahdiHardChat = [
   "نشون بده ببینم",
   "کرومو دیدی؟",
   "منو ببر خونه",
+  "what's the weather today",
+  "show me the money",
+  "take me to the airport",
 ];
 for (const text of mahdiHardChat) {
   await hardCheck(`"${text}" -> chat, no app opens`, () => {
