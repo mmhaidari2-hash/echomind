@@ -91,6 +91,52 @@ def test_instagram_connected_falls_through_to_no_model_guidance(monkeypatch) -> 
     assert "aistudio" not in reply.message
 
 
+# --- open-app commands are never connector guidance (7 Dec 2026) ---
+# Mahdi's phone test: «اینستاگرام رد بازکن» was answered with the
+# Meta-app setup guidance instead of opening Instagram. Opening an
+# app on the phone needs no connector; a whole-message open command
+# for a known app must not be intercepted by connector guidance.
+# «رد» is the one-letter slip for «رو»; «بازکن» the joined verb.
+
+def test_open_instagram_command_skips_connector_guidance(monkeypatch) -> None:
+    monkeypatch.setattr(pillars, "generate_with_memory", _no_llm)
+    monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
+    _set_status(monkeypatch, "instagram_connector", {"configured": False, "connected": False})
+    reply = _chat("user-a", "اینستاگرام رو باز کن")
+    assert "Meta app" not in reply.message
+    assert reply.metadata.get("connector") != "instagram"
+    assert "مدل وصل نیست" in reply.message
+
+
+def test_open_instagram_particle_slip_skips_connector_guidance(monkeypatch) -> None:
+    monkeypatch.setattr(pillars, "generate_with_memory", _no_llm)
+    monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
+    _set_status(monkeypatch, "instagram_connector", {"configured": False, "connected": False})
+    reply = _chat("user-a", "اینستاگرام رد بازکن")
+    assert "Meta app" not in reply.message
+    assert reply.metadata.get("connector") != "instagram"
+    assert "مدل وصل نیست" in reply.message
+
+
+def test_open_instagram_english_skips_connector_guidance(monkeypatch) -> None:
+    monkeypatch.setattr(pillars, "generate_with_memory", _no_llm)
+    monkeypatch.setattr(guidance.gemini, "is_configured", lambda: False)
+    _set_status(monkeypatch, "instagram_connector", {"configured": False, "connected": False})
+    reply = _chat("user-a", "open instagram", locale="en")
+    assert "Meta app" not in reply.message
+    assert reply.metadata.get("connector") != "instagram"
+
+
+def test_instagram_question_keeps_connector_guidance(monkeypatch) -> None:
+    # A question ABOUT Instagram is a topic message, not an open
+    # command — its guidance stays.
+    monkeypatch.setattr(pillars, "generate_with_memory", _no_llm)
+    _set_status(monkeypatch, "instagram_connector", {"configured": False, "connected": False})
+    reply = _chat("user-a", "اینستاگرام چیه؟")
+    assert "Meta app" in reply.message
+    assert reply.metadata.get("connector") == "instagram"
+
+
 # --- Google-scope connectors ------------------------------------------
 
 def test_youtube_scope_missing_asks_for_request_access(monkeypatch) -> None:

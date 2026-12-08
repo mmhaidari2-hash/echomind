@@ -75,14 +75,17 @@ export const copy = {
     answerFailed:
       "I couldn't reach the server just now. Your message wasn't lost — please try again.",
     /** Round 8: open-app results — the action always answers, even
-        when the app cannot be opened. {app} is the app's label. */
-    openAppOpened: "Opening {app}…",
+        when the app cannot be opened. {app} is the app's label.
+        The success reply is a receipt (7 Dec 2026): it is sent
+        only after the launcher confirms the app opened, so it
+        says "done", never "doing". */
+    openAppOpened: "Opened {app}.",
     openAppNotInstalled:
       "{app} isn't installed on this phone — install it first, then ask me again.",
     openAppUnmapped:
       "Your bank doesn't have one app I can open — tell me which bank app you use and I'll open it.",
     openAppUnknown:
-      "I don't know an app called \"{app}\". I can open Instagram, YouTube, Gmail, Yahoo Mail, Drive, Docs, Sheets or Calendar.",
+      "I don't know an app called \"{app}\". I can open Instagram, YouTube, Gmail, Yahoo Mail, Drive, Docs, Sheets, Calendar, Chrome, WhatsApp, Telegram, Maps or Settings.",
     openAppError:
       "I couldn't open {app} — try opening it yourself and tell me what you see.",
     openAppUnavailable:
@@ -275,14 +278,17 @@ export const copy = {
     answerFailed:
       "الان نتوانستم به سرور وصل شوم. پیام‌تان گم نشده — لطفاً دوباره تلاش کنید.",
     /** Round 8: open-app results — the action always answers, even
-        when the app cannot be opened. {app} is the app's label. */
-    openAppOpened: "«{app}» رو باز می‌کنم…",
+        when the app cannot be opened. {app} is the app's label.
+        The success reply is a receipt (7 Dec 2026): it is sent
+        only after the launcher confirms the app opened, so it
+        says "done", never "doing". */
+    openAppOpened: "«{app}» رو باز کردم.",
     openAppNotInstalled:
       "«{app}» روی این گوشی نصب نیست — اول نصبش کن، بعد دوباره بگو.",
     openAppUnmapped:
       "بانک یه اپ واحد نداره که بازش کنم — بگو اپ بانکت چیه تا بازش کنم.",
     openAppUnknown:
-      "اپی به اسم «{app}» نمی‌شناسم. اینستاگرام، یوتیوب، جیمیل، یاهو میل، درایو، داکس، شیت یا تقویم رو می‌تونم باز کنم.",
+      "اپی به اسم «{app}» نمی‌شناسم. اینستاگرام، یوتیوب، جیمیل، یاهو میل، درایو، داکس، شیت، تقویم، کروم، واتساپ، تلگرام، نقشه یا تنظیمات رو می‌تونم باز کنم.",
     openAppError:
       "نتونستم «{app}» رو باز کنم — خودت بازش کن و بگو چی می‌بینی.",
     openAppUnavailable:
