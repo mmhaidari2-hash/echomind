@@ -571,3 +571,10 @@ export function openAppReplyLocale(
   if (/[A-Za-z]/.test(text)) return "en";
   return fallback;
 }
+
+/** The shared text preparation, exported for the calendar-check
+    parser (calendarCommand.ts) so every deterministic engine
+    normalises a command exactly the same way — one rule, no
+    drift between engines. */
+export const normalizeCommandText = normalize;
+export const stripCommandPleasantries = stripPleasantries;

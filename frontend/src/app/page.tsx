@@ -34,6 +34,10 @@ import {
   parseOpenAppCommand,
 } from "./lib/openAppCommand";
 import {
+  formatCalendarReply,
+  parseCalendarCommand,
+} from "./lib/calendarCommand";
+import {
   detectTextDirection,
   localeDir,
   type Locale,
@@ -87,6 +91,7 @@ import {
 } from "@/services/api";
 import { isPhoneOnline, onPhoneNetworkChange } from "@/services/network";
 import { getAppLauncher } from "@/services/appLauncher";
+import { getCalendarService } from "@/services/calendarService";
 
 type ThreadMessage = {
   id: string;
@@ -735,6 +740,66 @@ export default function HomePage() {
           } else {
             reply = copy[replyLocale].openAppError.replace("{app}", label);
           }
+        }
+        setMessages((prev) =>
+          prev.map((item) =>
+            item.id === assistantId
+              ? { id: assistantId, role: "assistant", text: reply }
+              : item,
+          ),
+        );
+      } catch (error) {
+        setMessages((prev) =>
+          prev.map((item) =>
+            item.id === assistantId
+              ? { id: assistantId, role: "assistant", text: answerForError(error, locale) }
+              : item,
+          ),
+        );
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
+
+    const calendarCommand = parseCalendarCommand(text);
+    if (calendarCommand) {
+      // Calendar check (9 Dec 2026) — «تقویم رو چک کن» is a LOCAL
+      // read, answered here before chat, like open-app above: the
+      // phone's calendar needs no server and no model. Open-app
+      // runs FIRST, so «تقویم رو باز کن» and the bare «تقویم» keep
+      // opening the Calendar app; only check-shaped commands
+      // («تقویم رو چک کن», «امروز چی دارم», "check my calendar")
+      // reach this branch. Both paths funnel here: the voice
+      // auto-send and the typed submit.
+      const userId = crypto.randomUUID();
+      const assistantId = crypto.randomUUID();
+      setMessages((prev) => [
+        ...prev,
+        { id: userId, role: "user", text: body },
+        { id: assistantId, role: "assistant", text: "", pending: true },
+      ]);
+      setSending(true);
+      try {
+        // The reply speaks the COMMAND's language, not the UI
+        // toggle's — the same rule as the open-app receipts.
+        const replyLocale = openAppReplyLocale(text, locale);
+        const service = await getCalendarService();
+        const result = await service.checkCalendar(calendarCommand.day);
+        let reply: string;
+        if (result.ok) {
+          reply = formatCalendarReply(
+            result.events,
+            result.day,
+            replyLocale,
+            copy[replyLocale],
+          );
+        } else if (result.reason === "permission") {
+          reply = copy[replyLocale].calendarPermission;
+        } else if (result.reason === "unavailable") {
+          reply = copy[replyLocale].calendarUnavailable;
+        } else {
+          reply = copy[replyLocale].calendarError;
         }
         setMessages((prev) =>
           prev.map((item) =>
