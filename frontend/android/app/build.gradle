@@ -1,10 +1,30 @@
 apply plugin: 'com.android.application'
 
+// Stable release signing (see docs/SIGNING.md).
+// Priority: 1) environment variables (CI secrets), 2) local keystore.properties,
+// 3) debug-key fallback so local builds keep working without any secrets.
+// The keystore itself and its passwords are never committed to this repo.
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 }
+
+def envKeystorePath = System.getenv("ECHOMIND_KEYSTORE_PATH")
+def envKeystorePassword = System.getenv("ECHOMIND_KEYSTORE_PASSWORD")
+def envKeyAlias = System.getenv("ECHOMIND_KEY_ALIAS")
+def envKeyPassword = System.getenv("ECHOMIND_KEY_PASSWORD")
+def hasEnvSigning = envKeystorePath && envKeystorePassword && envKeyAlias && envKeyPassword
+def hasPropertiesSigning = keystorePropertiesFile.exists()
+
+if (!hasEnvSigning && !hasPropertiesSigning) {
+    logger.warn("EchoMind: no release signing key configured (ECHOMIND_* env vars / keystore.properties missing); release builds will use the debug key. See docs/SIGNING.md.")
+}
+
+// In-place updates need a versionCode higher than the installed build.
+// CI sets ECHOMIND_VERSION_CODE from the workflow run number; local builds default to 1.
+def resolvedVersionCode = (System.getenv("ECHOMIND_VERSION_CODE") ?: "1").toInteger()
+def resolvedVersionName = System.getenv("ECHOMIND_VERSION_NAME") ?: "1.0"
 
 android {
     namespace "com.echomind.assistant"
@@ -13,8 +33,8 @@ android {
         applicationId "com.echomind.assistant"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode resolvedVersionCode
+        versionName resolvedVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -22,9 +42,14 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    if (keystorePropertiesFile.exists()) {
-        signingConfigs {
-            release {
+    signingConfigs {
+        release {
+            if (hasEnvSigning) {
+                storeFile file(envKeystorePath)
+                storePassword envKeystorePassword
+                keyAlias envKeyAlias
+                keyPassword envKeyPassword
+            } else if (hasPropertiesSigning) {
                 storeFile rootProject.file(keystoreProperties["storeFile"])
                 storePassword keystoreProperties["storePassword"]
                 keyAlias keystoreProperties["keyAlias"]
@@ -36,8 +61,13 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
-            if (keystorePropertiesFile.exists()) {
+            if (hasEnvSigning || hasPropertiesSigning) {
                 signingConfig signingConfigs.release
+            } else {
+                // No release key configured: fall back to the debug key so a local
+                // release build still installs. CI release builds always set the
+                // ECHOMIND_* env vars from GitHub secrets (docs/SIGNING.md).
+                signingConfig signingConfigs.debug
             }
         }
     }
