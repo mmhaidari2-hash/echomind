@@ -295,6 +295,13 @@ function normalize(text: string): string {
     .trim();
 }
 
+/** The same normalisation for the sibling deterministic engines
+    (undo, clarify answers), so every matcher reads Persian the
+    same way. */
+export function normalizeCommandText(text: string): string {
+  return normalize(text);
+}
+
 /** The name table normalised exactly like user input, so an alias
     written with a ZWNJ («واتس‌اپ») matches the same alias typed
     with a space or without one. All matching below uses this. */
@@ -551,6 +558,169 @@ export function parseOpenAppCommand(text: string): OpenAppCommand | null {
   const display = plainName(extracted.name);
   if (display.split(/\s+/).length <= 2) return { kind: "unknown", name: display };
   return null;
+}
+
+/**
+ * Confidence honesty (9 Dec 2026 — receipts+undo spec §5).
+ *
+ * The matcher has three rule-based levels, no probabilities:
+ *  - exact: a known name/alias (or the bare name) — act;
+ *  - fuzzy: exactly one app is closest within the typo limit —
+ *    act, as before («جمیل» opens Gmail);
+ *  - ambiguous: two apps are close (equal edit distance, or
+ *    within one edit of each other), or the name sits just
+ *    outside the typo limit of one app — ASK, never guess.
+ *    Siri guesses instead of admitting ignorance; EchoMind asks
+ *    one short question («واتساپ رو باز کنم یا تلگرام رو؟»).
+ *
+ * matchOpenAppCommand is the detailed matcher the dispatch uses.
+ * parseOpenAppCommand above keeps its pre-slice behaviour
+ * exactly (an ambiguous typo there still reads as "unknown"),
+ * so nothing that relied on it changes silently.
+ */
+export type OpenAppMatch =
+  | { kind: "open"; appId: OpenAppId; confidence: "exact" | "fuzzy" }
+  | { kind: "clarify"; candidates: OpenAppId[] }
+  | { kind: "unknown"; name: string };
+
+type FuzzyCandidate = {
+  appId: OpenAppId;
+  distance: number;
+  /** The typo limit of the name that produced this distance. */
+  limit: number;
+};
+
+/** Every app within one edit beyond its typo limit, best first.
+    The +1 band is what turns "just missed" into a clarifying
+    question instead of a shrug. */
+function fuzzyCandidates(candidate: string): FuzzyCandidate[] {
+  if (candidate.length < 3) return [];
+  const bestByApp = new Map<OpenAppId, FuzzyCandidate>();
+  for (const entry of LOOKUP_NAMES) {
+    for (const known of entry.names) {
+      const limit = known.length >= 7 ? 2 : 1;
+      const distance = editDistance(candidate, known);
+      if (distance > limit + 1) continue;
+      const current = bestByApp.get(entry.appId);
+      if (!current || distance < current.distance) {
+        bestByApp.set(entry.appId, { appId: entry.appId, distance, limit });
+      }
+    }
+  }
+  return [...bestByApp.values()].sort((a, b) => a.distance - b.distance);
+}
+
+export function matchOpenAppCommand(text: string): OpenAppMatch | null {
+  const normalized = stripPleasantries(normalize(text));
+  if (!normalized) return null;
+  const extracted = extractName(normalized);
+  if (extracted === null) {
+    // Bare name: exact only, as before — a bare typo is a chat
+    // word («کروم چیه؟» must stay chat, clarify included).
+    const bare = bareNameLookup(normalized);
+    return bare ? { kind: "open", appId: bare, confidence: "exact" } : null;
+  }
+  const exact = exactLookup(extracted.name);
+  if (exact) return { kind: "open", appId: exact, confidence: "exact" };
+  const cleaned = extracted.name.replace(/^اپ\s+/, "").trim();
+  // Bank substring rule — a deliberate rule match, not a guess.
+  if (/\bbank\b/.test(cleaned) || cleaned.includes("بانک"))
+    return { kind: "open", appId: "bank", confidence: "exact" };
+  const candidates = fuzzyCandidates(plainName(cleaned));
+  const within = candidates.filter((c) => c.distance <= c.limit);
+  if (within.length > 0) {
+    const best = within[0].distance;
+    const close = within.filter((c) => c.distance <= best + 1);
+    if (close.length >= 2)
+      return {
+        kind: "clarify",
+        candidates: close.slice(0, 2).map((c) => c.appId),
+      };
+    return { kind: "open", appId: within[0].appId, confidence: "fuzzy" };
+  }
+  if (candidates.length > 0) {
+    // Just outside the typo limit: one short question
+    // («منظورت کرومه؟») instead of a wrong open or a shrug.
+    // A loose verb reaches here only with a real candidate, so
+    // «برو به خونه» still falls through to chat below.
+    return {
+      kind: "clarify",
+      candidates: candidates.slice(0, 2).map((c) => c.appId),
+    };
+  }
+  if (extracted.loose) return null;
+  const display = plainName(extracted.name);
+  if (display.split(/\s+/).length <= 2)
+    return { kind: "unknown", name: display };
+  return null;
+}
+
+/**
+ * The user's answer to a clarifying question, interpreted in the
+ * same turn (spec §5): a candidate name, an ordinal («اولی» /
+ * "the first one"), or a yes for a single candidate. Returns
+ * the chosen app, "unclear" for an answer-shaped reply that
+ * resolves nothing (the caller answers «نفهمیدم کدوم رو می‌گی»
+ * and acts on nothing), or null when the text is not an answer
+ * at all — a fresh command or chat, which the caller then
+ * processes normally. The pending question lives one turn.
+ */
+export type ClarifyAnswer = { appId: OpenAppId } | "unclear" | null;
+
+const ORDINALS: Array<{ index: number; words: string[] }> = [
+  {
+    index: 0,
+    words: ["اولی", "اولیش", "اول", "first", "the first one", "first one", "1"],
+  },
+  {
+    index: 1,
+    words: ["دومی", "دومیش", "دوم", "second", "the second one", "second one", "2"],
+  },
+];
+const YES_WORDS = new Set(["آره", "اره", "بله", "آری", "yes", "yeah", "yep", "ok", "okay"]);
+const DONT_KNOW = new Set([
+  "نمی دونم",
+  "نمیدونم",
+  "نمی دانم",
+  "i don't know",
+  "i dont know",
+  "not sure",
+  "dunno",
+]);
+
+export function parseClarifyAnswer(
+  text: string,
+  candidates: OpenAppId[],
+): ClarifyAnswer {
+  const normalized = stripPleasantries(normalize(text));
+  if (!normalized || candidates.length === 0) return null;
+  for (const ordinal of ORDINALS) {
+    if (ordinal.words.includes(normalized)) {
+      const appId = candidates[ordinal.index];
+      return appId ? { appId } : "unclear";
+    }
+  }
+  if (YES_WORDS.has(normalized))
+    return candidates.length === 1 ? { appId: candidates[0] } : "unclear";
+  if (DONT_KNOW.has(normalized) || normalized === "نه" || normalized === "no")
+    return "unclear";
+  const exact = exactLookup(normalized);
+  if (exact) return candidates.includes(exact) ? { appId: exact } : null;
+  const fuzzy = fuzzyCandidates(plainName(normalized)).filter((c) =>
+    candidates.includes(c.appId),
+  );
+  if (fuzzy.length > 0) {
+    const best = fuzzy[0].distance;
+    const close = fuzzy.filter((c) => c.distance <= best + 1);
+    if (close.length === 1 && fuzzy[0].distance <= fuzzy[0].limit)
+      return { appId: fuzzy[0].appId };
+    return "unclear";
+  }
+  // A fresh open command is not an answer — let dispatch run it.
+  if (matchOpenAppCommand(text) !== null) return null;
+  // Short and unresolvable reads as an answer that missed;
+  // longer text is chat and falls through.
+  return normalized.split(/\s+/).length <= 4 ? "unclear" : null;
 }
 
 /** The language the open-app reply should speak: the COMMAND's

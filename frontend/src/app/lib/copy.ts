@@ -90,6 +90,42 @@ export const copy = {
       "I couldn't open {app} — try opening it yourself and tell me what you see.",
     openAppUnavailable:
       "I can only open apps from the phone app, not from the browser.",
+    /** Receipts + undo (9 Dec 2026): every action says what it
+        did; when it cannot be taken back, it says that too —
+        short, factual, with the next step when there is one. */
+    undoNothing: "There's nothing to undo.",
+    undoAlready: "Already undone — nothing left to undo.",
+    undoCannotApp: "{app} is open — that can't be undone. You can close it.",
+    undoCannotMessage:
+      "That message was already sent — it can't be taken back.",
+    undoCannotCall: "The call was already placed — it can't be undone.",
+    undoCannotInfo: "That was just an answer — there's nothing to undo.",
+    undoCannotGeneric: "That can't be undone.",
+    undoFailed: "I couldn't undo it — {thing} is already gone.",
+    undoOffer: "{last} {thing} is still set — cancel it?",
+    undoOfferDeclined: "OK — leaving it as it is.",
+    undoDone: "Undid it.",
+    /** Confidence honesty: one short question, at most two
+        options, instead of a guess. */
+    clarifyTwo: "Open {a} or {b}?",
+    clarifyOne: "Did you mean {a}?",
+    clarifyUnclear: "I didn't catch which one. Try: open Chrome.",
+    /** The action log surface ("What I did"). */
+    logTitle: "What I did",
+    logOpen: "What I did",
+    logEmpty: "Nothing yet — actions I take will show up here.",
+    logClose: "Close",
+    logClear: "Clear history",
+    logClearConfirm: "Clear it",
+    logClearCancel: "Keep it",
+    logClearNote:
+      "Clearing removes the history only — it does not undo anything I did.",
+    logStatusDone: "Done",
+    logStatusUndone: "Undone",
+    logStatusFailed: "Didn't work",
+    logStatusClarified: "Asked first",
+    undoButton: "Undo",
+    receiptDismiss: "Dismiss",
     signInPrompt: "Sign in to sync live connections",
     providersSignIn: "Sign in to configure model providers",
     hubSignIn: "Sign in to see the command hub",
@@ -293,6 +329,39 @@ export const copy = {
       "نتونستم «{app}» رو باز کنم — خودت بازش کن و بگو چی می‌بینی.",
     openAppUnavailable:
       "اپ‌ها رو فقط از برنامهٔ گوشی می‌تونم باز کنم، نه از مرورگر.",
+    /** رسید + برگردون (۹ دسامبر ۲۰۲۶): هر اقدام می‌گوید چه کرد؛
+        وقتی برگشت ندارد، همان را می‌گوید — کوتاه و واقعی. */
+    undoNothing: "چیزی برای برگردوندن نیست.",
+    undoAlready: "برگردونده شد؛ دیگه چیزی نیست.",
+    undoCannotApp: "{app} باز شده؛ برگردون نداره. خودت ببندش.",
+    undoCannotMessage: "پیام فرستاده شد؛ دیگه برگشت نداره.",
+    undoCannotCall: "تماس گرفته شد؛ برگردون نداره.",
+    undoCannotInfo: "اون فقط یه جواب بود؛ چیزی برای برگردوندن نیست.",
+    undoCannotGeneric: "اون برگردون نداره.",
+    undoFailed: "نتونستم برگردونم — {thing} دیگه نیست.",
+    undoOffer: "{last} {thing} هنوز هست؛ لغوش کنم؟",
+    undoOfferDeclined: "باشه، می‌مونه.",
+    undoDone: "برگردوندمش.",
+    /** صداقت اطمینان: یک سوال کوتاه، حداکثر دو گزینه، به‌جای حدس. */
+    clarifyTwo: "{a} رو باز کنم یا {b} رو؟",
+    clarifyOne: "منظورت {a}ه؟",
+    clarifyUnclear: "نفهمیدم کدوم رو می‌گی. مثلاً بگو: کروم رو باز کن.",
+    /** صفحهٔ لاگ اقدامات («کارهایی که کردم»). */
+    logTitle: "کارهایی که کردم",
+    logOpen: "کارهایی که کردم",
+    logEmpty: "هنوز چیزی نیست — کارهایی که بکنم این‌جا دیده می‌شن.",
+    logClose: "بستن",
+    logClear: "پاک کردن سابقه",
+    logClearConfirm: "پاک کن",
+    logClearCancel: "بمونه",
+    logClearNote:
+      "پاک‌کردن فقط سابقه رو پاک می‌کنه — هیچ کاری رو برنمی‌گردونه.",
+    logStatusDone: "انجام شد",
+    logStatusUndone: "برگردانده شد",
+    logStatusFailed: "نشد",
+    logStatusClarified: "اول پرسیدم",
+    undoButton: "برگردون",
+    receiptDismiss: "بستن",
     signInPrompt: "برای همگام‌سازی اتصالات زنده وارد شوید",
     providersSignIn: "برای تنظیم ارائه‌دهندگان مدل وارد شوید",
     hubSignIn: "برای دیدن هاب فرمان وارد شوید",
