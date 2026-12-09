@@ -30,9 +30,25 @@ import { travelText } from "./lib/travelCopy";
 import { isBookableTravelIntent, parseTravelIntent } from "./lib/travelIntent";
 import {
   OPEN_APP_TARGETS,
+  matchOpenAppCommand,
+  normalizeCommandText,
   openAppReplyLocale,
-  parseOpenAppCommand,
+  parseClarifyAnswer,
+  type OpenAppId,
 } from "./lib/openAppCommand";
+import { parseUndoCommand } from "./lib/undoCommand";
+import {
+  browserActionLogStorage,
+  createActionLog,
+  type ActionRecord,
+} from "./lib/actionLog";
+import {
+  cannotUndoReceipt,
+  performUndo,
+  resolveUndo,
+  undoOfferReceipt,
+} from "./lib/undoWindow";
+import { assertActionResult } from "./lib/actionResult";
 import {
   detectTextDirection,
   localeDir,
@@ -99,7 +115,7 @@ type ThreadMessage = {
   travelQuote?: TravelQuote;
 };
 
-type Surface = "home" | "delay" | "rights" | "shield" | "scan" | "travel";
+type Surface = "home" | "delay" | "rights" | "shield" | "scan" | "travel" | "log";
 
 const LOCALE_KEY = "echomind.locale";
 
@@ -273,8 +289,37 @@ export default function HomePage() {
   /** Radar filter, owned here so the header filter pill, the radar
       card and the desktop radar all filter the same real data. */
   const [radarFilter, setRadarFilter] = useState<RadarFilter>("all");
+  /** Receipts + undo (9 Dec 2026): the on-device action log and
+      its UI state. The log instance lives for the page's life;
+      records re-read from storage after mount (SSR-safe). */
+  const [actionLog] = useState(() =>
+    createActionLog(browserActionLogStorage()),
+  );
+  const [actionRecords, setActionRecords] = useState<ActionRecord[]>([]);
+  const [receiptCard, setReceiptCard] = useState<{
+    recordId: string;
+    text: string;
+  } | null>(null);
+  const [dismissedReceiptId, setDismissedReceiptId] = useState<string | null>(
+    null,
+  );
+  const [pendingClarify, setPendingClarify] = useState<{
+    candidates: OpenAppId[];
+    locale: Locale;
+  } | null>(null);
+  const [pendingUndoOffer, setPendingUndoOffer] = useState<{
+    candidateId: string;
+    locale: Locale;
+  } | null>(null);
+  const [logClearArmed, setLogClearArmed] = useState(false);
   const memory = useAssistantMemory();
   useAppViewport();
+
+  useEffect(() => {
+    setActionRecords(actionLog.list());
+  }, [actionLog]);
+
+  const refreshActionRecords = () => setActionRecords(actionLog.list());
 
   /** Round 5: a wizard renders inside main, below the fold — without
       scrolling, opening one (e.g. tapping the "continue" suggestion
@@ -590,6 +635,153 @@ export default function HomePage() {
     openShieldWizard();
   };
 
+  /** Receipts + undo helpers (9 Dec 2026). Every deterministic
+      action funnels through runOpenApp / runUndo so the log, the
+      receipt card and the spoken reply can never disagree. */
+  const appendExchange = (userBody: string, reply: string) => {
+    setMessages((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: "user", text: userBody },
+      { id: crypto.randomUUID(), role: "assistant", text: reply },
+    ]);
+  };
+
+  const runOpenApp = async (
+    appId: OpenAppId,
+    confidence: "exact" | "fuzzy" | "clarified",
+    utterance: string,
+    replyLocale: Locale,
+  ): Promise<string> => {
+    const launcher = await getAppLauncher();
+    const result = await launcher.openApp(appId);
+    const target = OPEN_APP_TARGETS[appId];
+    const label = target.label[replyLocale];
+    let reply: string;
+    if (result.ok) {
+      reply = copy[replyLocale].openAppOpened.replace("{app}", label);
+    } else if (result.reason === "not-installed") {
+      reply = copy[replyLocale].openAppNotInstalled.replace("{app}", label);
+    } else if (result.reason === "unmapped") {
+      reply = copy[replyLocale].openAppUnmapped;
+    } else if (result.reason === "unavailable") {
+      reply = copy[replyLocale].openAppUnavailable;
+    } else {
+      reply = copy[replyLocale].openAppError.replace("{app}", label);
+    }
+    const actionResult = {
+      engine: "open-app",
+      action: `open:${appId}`,
+      result: result.ok ? ("done" as const) : ("failed" as const),
+      receipt: reply,
+      // Opening an app cannot be taken back; the honest
+      // cannot-undo sentence says so when asked.
+      undoable: false,
+      confidence,
+      undoLabel: target.label,
+      cannotUndoReason: "app-opened" as const,
+    };
+    assertActionResult(actionResult);
+    const record = actionLog.append({ ...actionResult, utterance });
+    refreshActionRecords();
+    if (result.ok) {
+      setReceiptCard({ recordId: record.id, text: reply });
+      setDismissedReceiptId(null);
+    }
+    return reply;
+  };
+
+  const runUndo = async (
+    utterance: string,
+    replyLocale: Locale,
+  ): Promise<string> => {
+    const resolution = resolveUndo(
+      actionLog.list(),
+      Date.now(),
+      dismissedReceiptId,
+    );
+    switch (resolution.kind) {
+      case "undo": {
+        const { outcome, record } = await performUndo(
+          actionLog,
+          resolution.record,
+          utterance,
+          replyLocale,
+        );
+        refreshActionRecords();
+        if (outcome.ok)
+          setReceiptCard({ recordId: record.id, text: outcome.receipt });
+        return outcome.receipt;
+      }
+      case "offer":
+        setPendingUndoOffer({
+          candidateId: resolution.candidate.id,
+          locale: replyLocale,
+        });
+        return undoOfferReceipt(
+          resolution.last,
+          resolution.candidate,
+          replyLocale,
+        );
+      case "cannot":
+        return cannotUndoReceipt(resolution.last, replyLocale);
+      case "already-undone":
+        return copy[replyLocale].undoAlready;
+      case "nothing":
+        return copy[replyLocale].undoNothing;
+    }
+  };
+
+  const isYesAnswer = (text: string): boolean => {
+    const normalized = normalizeCommandText(text);
+    return [
+      "آره",
+      "اره",
+      "بله",
+      "آری",
+      "لغوش کن",
+      "بکن",
+      "yes",
+      "yeah",
+      "yep",
+      "ok",
+      "okay",
+      "do it",
+    ].includes(normalized);
+  };
+
+  const isNoAnswer = (text: string): boolean => {
+    const normalized = normalizeCommandText(text);
+    return ["نه", "نمی خوام", "نمیخوام", "no", "nope"].includes(normalized);
+  };
+
+  const appendAssistantReply = (reply: string) => {
+    setMessages((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), role: "assistant", text: reply },
+    ]);
+  };
+
+  /** Tap-to-undo (receipt card or a log row): the same honest
+      path as spoken undo, without the 5-minute window — a
+      still-live reversible action can be undone from the log. */
+  const handleTapUndo = async (record: ActionRecord) => {
+    const replyLocale = openAppReplyLocale(record.utterance, locale);
+    if (record.undoable && record.result === "done") {
+      const { outcome, record: undoRecord } = await performUndo(
+        actionLog,
+        record,
+        copy[replyLocale].undoButton,
+        replyLocale,
+      );
+      refreshActionRecords();
+      if (outcome.ok)
+        setReceiptCard({ recordId: undoRecord.id, text: outcome.receipt });
+      appendAssistantReply(outcome.receipt);
+      return;
+    }
+    appendAssistantReply(cannotUndoReceipt(record, replyLocale));
+  };
+
   const handleSend = async ({
     text,
     attachments,
@@ -617,6 +809,106 @@ export default function HomePage() {
       }
     }
     if (!body || sending) return;
+
+    // Receipts + undo dispatch (9 Dec 2026). Order is deliberate:
+    // a pending undo-offer answer and a pending clarifying
+    // question each live one turn; then undo matching runs before
+    // every other engine, so «برگردون» is never eaten by chat.
+    if (pendingUndoOffer) {
+      const offer = pendingUndoOffer;
+      setPendingUndoOffer(null);
+      if (isYesAnswer(text)) {
+        const candidate = actionLog
+          .list()
+          .find((record) => record.id === offer.candidateId);
+        if (candidate && candidate.result === "done" && candidate.undoable) {
+          const { outcome, record } = await performUndo(
+            actionLog,
+            candidate,
+            text,
+            offer.locale,
+          );
+          refreshActionRecords();
+          if (outcome.ok)
+            setReceiptCard({ recordId: record.id, text: outcome.receipt });
+          appendExchange(body, outcome.receipt);
+          return;
+        }
+        appendExchange(body, copy[offer.locale].undoNothing);
+        return;
+      }
+      if (isNoAnswer(text)) {
+        appendExchange(body, copy[offer.locale].undoOfferDeclined);
+        return;
+      }
+      // Not an answer: the offer lapses and the message is
+      // processed as a fresh command below.
+    }
+
+    if (pendingClarify) {
+      const clarify = pendingClarify;
+      const answer = parseClarifyAnswer(text, clarify.candidates);
+      if (answer === "unclear") {
+        setPendingClarify(null);
+        const reply = copy[clarify.locale].clarifyUnclear;
+        actionLog.append({
+          engine: "open-app",
+          utterance: text,
+          action: "open:clarify",
+          result: "clarified",
+          receipt: reply,
+          undoable: false,
+          confidence: "clarified",
+        });
+        refreshActionRecords();
+        appendExchange(body, reply);
+        return;
+      }
+      if (answer) {
+        setPendingClarify(null);
+        setSending(true);
+        try {
+          const reply = await runOpenApp(
+            answer.appId,
+            "clarified",
+            text,
+            clarify.locale,
+          );
+          appendExchange(body, reply);
+        } catch (error) {
+          appendExchange(body, answerForError(error, locale));
+        } finally {
+          setSending(false);
+        }
+        return;
+      }
+      // Not an answer: the question lapses, fresh dispatch below.
+      setPendingClarify(null);
+    }
+
+    const undoCommand = parseUndoCommand(text);
+    if (undoCommand) {
+      const replyLocale = openAppReplyLocale(text, locale);
+      const resolution = resolveUndo(
+        actionLog.list(),
+        Date.now(),
+        dismissedReceiptId,
+      );
+      // «ولش کن» / "never mind" with an empty window is ordinary
+      // chat ("forget it"), not an undo with a "nothing" reply.
+      if (!(undoCommand.weak && resolution.kind === "nothing")) {
+        setSending(true);
+        try {
+          const reply = await runUndo(text, replyLocale);
+          appendExchange(body, reply);
+        } catch (error) {
+          appendExchange(body, answerForError(error, locale));
+        } finally {
+          setSending(false);
+        }
+        return;
+      }
+    }
 
     if (isGmailCleanupCommand(text)) {
       const userId = crypto.randomUUID();
@@ -689,68 +981,73 @@ export default function HomePage() {
       return;
     }
 
-    const openAppCommand = parseOpenAppCommand(text);
-    if (openAppCommand) {
+    const openAppMatch = matchOpenAppCommand(text);
+    if (openAppMatch) {
       // Round 8 — "open the app" is a LOCAL action, answered here
       // before chat: the live backend is stale and has no Gemini
       // key, so a command that needs the server would only fail.
       // Both paths funnel here: the voice auto-send
       // (ChatInput handleVoiceSessionEnd) and the typed submit.
-      const userId = crypto.randomUUID();
-      const assistantId = crypto.randomUUID();
-      setMessages((prev) => [
-        ...prev,
-        { id: userId, role: "user", text: body },
-        { id: assistantId, role: "assistant", text: "", pending: true },
-      ]);
+      // 9 Dec 2026: the detailed matcher adds confidence honesty
+      // — an ambiguous name asks one short question and opens
+      // nothing, instead of guessing.
+      const replyLocale = openAppReplyLocale(text, locale);
+      if (openAppMatch.kind === "clarify") {
+        const labels = openAppMatch.candidates.map(
+          (appId) => OPEN_APP_TARGETS[appId].label[replyLocale],
+        );
+        const reply =
+          labels.length >= 2
+            ? copy[replyLocale].clarifyTwo
+                .replace("{a}", labels[0])
+                .replace("{b}", labels[1])
+            : copy[replyLocale].clarifyOne.replace("{a}", labels[0]);
+        setPendingClarify({
+          candidates: openAppMatch.candidates,
+          locale: replyLocale,
+        });
+        actionLog.append({
+          engine: "open-app",
+          utterance: text,
+          action: "open:clarify",
+          result: "clarified",
+          receipt: reply,
+          undoable: false,
+          confidence: "clarified",
+        });
+        refreshActionRecords();
+        appendExchange(body, reply);
+        return;
+      }
+      if (openAppMatch.kind === "unknown") {
+        const reply = copy[replyLocale].openAppUnknown.replace(
+          "{app}",
+          openAppMatch.name,
+        );
+        actionLog.append({
+          engine: "open-app",
+          utterance: text,
+          action: `open:unknown:${openAppMatch.name}`,
+          result: "failed",
+          receipt: reply,
+          undoable: false,
+          confidence: "exact",
+        });
+        refreshActionRecords();
+        appendExchange(body, reply);
+        return;
+      }
       setSending(true);
       try {
-        // The reply speaks the COMMAND's language, not the UI
-        // toggle's (7 Dec 2026 phone test: «کروم رو باز کن» was
-        // answered "Opened Chrome."). Every open-app reply —
-        // receipt, unknown, not-installed, error — follows it.
-        const replyLocale = openAppReplyLocale(text, locale);
-        let reply: string;
-        if (openAppCommand.kind === "unknown") {
-          reply = copy[replyLocale].openAppUnknown.replace(
-            "{app}",
-            openAppCommand.name,
-          );
-        } else {
-          const launcher = await getAppLauncher();
-          const result = await launcher.openApp(openAppCommand.appId);
-          const label =
-            OPEN_APP_TARGETS[openAppCommand.appId].label[replyLocale];
-          if (result.ok) {
-            reply = copy[replyLocale].openAppOpened.replace("{app}", label);
-          } else if (result.reason === "not-installed") {
-            reply = copy[replyLocale].openAppNotInstalled.replace(
-              "{app}",
-              label,
-            );
-          } else if (result.reason === "unmapped") {
-            reply = copy[replyLocale].openAppUnmapped;
-          } else if (result.reason === "unavailable") {
-            reply = copy[replyLocale].openAppUnavailable;
-          } else {
-            reply = copy[replyLocale].openAppError.replace("{app}", label);
-          }
-        }
-        setMessages((prev) =>
-          prev.map((item) =>
-            item.id === assistantId
-              ? { id: assistantId, role: "assistant", text: reply }
-              : item,
-          ),
+        const reply = await runOpenApp(
+          openAppMatch.appId,
+          openAppMatch.confidence,
+          text,
+          replyLocale,
         );
+        appendExchange(body, reply);
       } catch (error) {
-        setMessages((prev) =>
-          prev.map((item) =>
-            item.id === assistantId
-              ? { id: assistantId, role: "assistant", text: answerForError(error, locale) }
-              : item,
-          ),
-        );
+        appendExchange(body, answerForError(error, locale));
       } finally {
         setSending(false);
       }
@@ -1103,6 +1400,56 @@ export default function HomePage() {
               3-column grid with a Chat panel; the deck machine is
               off there, all cards expanded. */}
           <CommandBrief locale={locale} onOpenPillar={(pillar) => openParsedPillar(pillar)} />
+
+          {/* Receipts + undo (9 Dec 2026): after an action, its
+              receipt card sits on home with an Undo button — the
+              visual undo window. "What I did" is one tap away. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="min-h-11 rounded-full border border-gold/40 bg-gold/10 px-4 text-sm font-semibold text-gold"
+              onClick={() => {
+                refreshActionRecords();
+                setSurface("log");
+                scrollToSurface();
+              }}
+            >
+              {copy[locale].logOpen}
+            </button>
+            {receiptCard ? (
+              <section
+                className="flex min-w-0 flex-1 flex-wrap items-center gap-2 rounded-[1.4rem] border border-gold/40 bg-gold/10 px-4 py-2"
+                aria-live="polite"
+              >
+                <p className="min-w-0 flex-1 text-sm text-ink">
+                  {receiptCard.text}
+                </p>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full bg-gold px-4 text-sm font-semibold text-obsidian"
+                  onClick={() => {
+                    const record = actionLog
+                      .list()
+                      .find((item) => item.id === receiptCard.recordId);
+                    if (record) void handleTapUndo(record);
+                  }}
+                >
+                  {copy[locale].undoButton}
+                </button>
+                <button
+                  type="button"
+                  aria-label={copy[locale].receiptDismiss}
+                  className="min-h-11 rounded-full border border-gold/40 px-3 text-sm text-gold"
+                  onClick={() => {
+                    setDismissedReceiptId(receiptCard.recordId);
+                    setReceiptCard(null);
+                  }}
+                >
+                  ×
+                </button>
+              </section>
+            ) : null}
+          </div>
           <div className="lg:hidden">
             <CascadingDeck
               locale={locale}
@@ -1291,6 +1638,98 @@ export default function HomePage() {
                 {travelText(locale).title}
               </p>
               <p className="mt-1 text-sm text-muted">{travelText(locale).hint}</p>
+            </section>
+          ) : null}
+          {surface === "log" ? (
+            <section className="echomind-glass rounded-[1.6rem] px-4 py-3">
+              <div className="flex items-center gap-2">
+                <p className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-gold/80">
+                  {copy[locale].logTitle}
+                </p>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-full border border-gold/40 px-3 text-sm text-gold"
+                  onClick={() => setSurface("home")}
+                >
+                  {copy[locale].logClose}
+                </button>
+              </div>
+              {actionRecords.length === 0 ? (
+                <p className="mt-2 text-sm text-muted">
+                  {copy[locale].logEmpty}
+                </p>
+              ) : (
+                <ul className="mt-2 flex flex-col gap-2">
+                  {actionRecords.map((record) => (
+                    <li
+                      key={record.id}
+                      className="flex flex-wrap items-center gap-2 rounded-[1rem] border border-gold/20 px-3 py-2"
+                    >
+                      <span className="text-xs text-muted">
+                        {new Date(record.ts).toLocaleTimeString(
+                          locale === "fa" ? "fa-IR" : "en-GB",
+                          { hour: "2-digit", minute: "2-digit" },
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1 text-sm text-ink">
+                        {record.receipt}
+                      </span>
+                      <span className="text-xs text-muted">
+                        {record.result === "done"
+                          ? copy[locale].logStatusDone
+                          : record.result === "undone"
+                            ? copy[locale].logStatusUndone
+                            : record.result === "clarified"
+                              ? copy[locale].logStatusClarified
+                              : copy[locale].logStatusFailed}
+                      </span>
+                      {record.undoable && record.result === "done" ? (
+                        <button
+                          type="button"
+                          className="min-h-11 rounded-full bg-gold px-3 text-sm font-semibold text-obsidian"
+                          onClick={() => void handleTapUndo(record)}
+                        >
+                          {copy[locale].undoButton}
+                        </button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-3 text-xs text-muted">
+                {copy[locale].logClearNote}
+              </p>
+              {logClearArmed ? (
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-full bg-gold px-4 text-sm font-semibold text-obsidian"
+                    onClick={() => {
+                      actionLog.clear();
+                      refreshActionRecords();
+                      setReceiptCard(null);
+                      setLogClearArmed(false);
+                    }}
+                  >
+                    {copy[locale].logClearConfirm}
+                  </button>
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-full border border-gold/40 px-4 text-sm text-gold"
+                    onClick={() => setLogClearArmed(false)}
+                  >
+                    {copy[locale].logClearCancel}
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="mt-2 min-h-11 rounded-full border border-gold/40 px-4 text-sm text-gold"
+                  onClick={() => setLogClearArmed(true)}
+                >
+                  {copy[locale].logClear}
+                </button>
+              )}
             </section>
           ) : null}
 
