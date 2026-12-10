@@ -98,7 +98,7 @@ public class CalendarPlugin extends Plugin {
                 CalendarContract.Instances.BEGIN,
                 CalendarContract.Instances.END,
                 CalendarContract.Instances.ALL_DAY,
-                CalendarContract.Instances.EVENT_STATUS,
+                CalendarContract.Instances.STATUS,
                 CalendarContract.Instances.CALENDAR_ID,
         };
         // Visible-calendar filtering happens in code below, not
@@ -115,7 +115,7 @@ public class CalendarPlugin extends Plugin {
             int beginIdx = cursor.getColumnIndex(CalendarContract.Instances.BEGIN);
             int endIdx = cursor.getColumnIndex(CalendarContract.Instances.END);
             int allDayIdx = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY);
-            int statusIdx = cursor.getColumnIndex(CalendarContract.Instances.EVENT_STATUS);
+            int statusIdx = cursor.getColumnIndex(CalendarContract.Instances.STATUS);
             int calendarIdx = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_ID);
             while (cursor.moveToNext() && events.length() < MAX_EVENTS) {
                 if (statusIdx >= 0
