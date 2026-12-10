@@ -1,5 +1,12 @@
 # EchoMind — Receipts + Undo
 
+**Status (10 Dec 2026):** built on PR #12 branch
+`doodombeh/echomind-receipts-undo-20261209` @ `24c67684`
+(9 files). Local tests: 79/79 (incl. 12 Mahdi-style hard
+tests) + open-app regression 260/260. CI pending the GitHub
+App Workflows permission; merge pending Mahdi's approval.
+Not on `main` yet.
+
 Every deterministic action now leaves proof and, where possible,
 a way back. Spec:
 `goals/echomind-mobile-assistant/files/echomind-receipts-undo-spec.md`
