@@ -38,10 +38,10 @@ import {
 } from "./lib/openAppCommand";
 import { parseUndoCommand } from "./lib/undoCommand";
 import {
-  browserActionLogStorage,
   createActionLog,
   type ActionRecord,
 } from "./lib/actionLog";
+import { createProductionActionLogStorage } from "@/services/actionLogStorage";
 import {
   cannotUndoReceipt,
   performUndo,
@@ -291,10 +291,13 @@ export default function HomePage() {
   const [radarFilter, setRadarFilter] = useState<RadarFilter>("all");
   /** Receipts + undo (9 Dec 2026): the on-device action log and
       its UI state. The log instance lives for the page's life;
-      records re-read from storage after mount (SSR-safe). */
-  const [actionLog] = useState(() =>
-    createActionLog(browserActionLogStorage()),
-  );
+      records re-read from storage after mount (SSR-safe).
+      Storage is durable filesDir on the phone (10 Dec 2026,
+      services/actionLogStorage.ts): the sync cache paints
+      instantly, ready() loads/migrates the native file and
+      the records refresh when it lands. */
+  const [logStorage] = useState(() => createProductionActionLogStorage());
+  const [actionLog] = useState(() => createActionLog(logStorage.storage));
   const [actionRecords, setActionRecords] = useState<ActionRecord[]>([]);
   const [receiptCard, setReceiptCard] = useState<{
     recordId: string;
@@ -317,7 +320,16 @@ export default function HomePage() {
 
   useEffect(() => {
     setActionRecords(actionLog.list());
-  }, [actionLog]);
+    // The durable store finishes its native load/migration
+    // just after mount; refresh the log surface when it lands.
+    let cancelled = false;
+    logStorage.ready.then(() => {
+      if (!cancelled) setActionRecords(actionLog.list());
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [actionLog, logStorage]);
 
   const refreshActionRecords = () => setActionRecords(actionLog.list());
 

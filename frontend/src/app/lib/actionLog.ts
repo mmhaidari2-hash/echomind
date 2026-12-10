@@ -12,13 +12,12 @@
  * window has closed.
  *
  * Privacy rules, enforced by the record shape:
- *  - on-device only: records persist in the app's own webview
- *    storage on the phone, never uploaded, no account, no
- *    analytics. (The Capacitor shell has no filesystem plugin in
- *    its dependencies today; webview local storage is the
- *    on-device store that needs no new dependency. The storage
- *    adapter is injectable so a native store can replace it
- *    without touching callers.)
+ *  - on-device only: records persist in the app's private
+ *    filesDir on the phone (EchoMindActionLog native plugin,
+ *    services/actionLogStorage.ts), never uploaded, no
+ *    account, no analytics. The storage adapter is injectable
+ *    so tests run against in-memory stores; web/dev falls
+ *    back to localStorage, clearly a development store.
  *  - no message bodies: the record type has no field for sent
  *    message text — only the structured action and a label
  *    (e.g. the recipient). append() builds the record field by
@@ -85,28 +84,37 @@ export type ActionLog = {
   clear: () => void;
 };
 
+/** Parse a stored log payload into records. Anything that is
+    not a JSON array of record-shaped items reads as an empty
+    log, never a crash — the assistant must keep answering.
+    Shared by the log itself and the storage migration
+    (services/actionLogStorage.ts), so both apply exactly the
+    same record filter. */
+export function parseActionLogRecords(
+  raw: string | null,
+): ActionRecord[] {
+  try {
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ActionRecord =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as ActionRecord).id === "string" &&
+        typeof (item as ActionRecord).ts === "number",
+    );
+  } catch {
+    return [];
+  }
+}
+
 export function createActionLog(
   storage: ActionLogStorage,
   now: () => number = () => Date.now(),
 ): ActionLog {
   function load(): ActionRecord[] {
-    try {
-      const raw = storage.read();
-      if (!raw) return [];
-      const parsed = JSON.parse(raw) as unknown;
-      if (!Array.isArray(parsed)) return [];
-      return parsed.filter(
-        (item): item is ActionRecord =>
-          typeof item === "object" &&
-          item !== null &&
-          typeof (item as ActionRecord).id === "string" &&
-          typeof (item as ActionRecord).ts === "number",
-      );
-    } catch {
-      // A corrupt store reads as an empty log, never a crash —
-      // the assistant must keep answering.
-      return [];
-    }
+    return parseActionLogRecords(storage.read());
   }
 
   function save(records: ActionRecord[]): void {
@@ -165,9 +173,13 @@ export function createActionLog(
   };
 }
 
-/** The production storage: the phone app's own webview storage.
-    On the server (SSR) it is a no-op store; the page re-reads
-    after mount. */
+/** The web/dev fallback storage: browser localStorage. On the
+    phone the production store is the native filesDir plugin
+    (services/actionLogStorage.ts) — localStorage is evictable
+    by the OS and is NOT the durable store. It remains as the
+    legacy source the one-time migration reads, and as the
+    store for browser development. On the server (SSR) it is
+    a no-op store; the page re-reads after mount. */
 export function browserActionLogStorage(): ActionLogStorage {
   return {
     read: () => {
