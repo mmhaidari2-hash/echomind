@@ -48,7 +48,9 @@ export type AppLauncherDeps = {
     a timeout is an "error" like any other plugin failure. */
 const LAUNCHER_TIMEOUT_MS = 5000;
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+/** Exported for services/calendarService.ts, which bounds its
+    plugin calls the same way (round-11 lesson). */
+export function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(
