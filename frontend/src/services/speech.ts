@@ -44,6 +44,20 @@
  * reports the facts (permission / availability / service probe) and
  * translates plugin failures into codes.
  *
+ * ROUND 12 — on-device recognition, no server fallback: every start
+ * passes `preferOffline: true` (RecognizerIntent.EXTRA_PREFER_OFFLINE,
+ * added to the plugin by the patch in frontend/patches/), so speech
+ * is recognised on the phone whenever the language's offline pack is
+ * installed. The round-9 server transcription fallback (record audio,
+ * POST /voice/transcribe) is DELETED: audio never leaves the device
+ * for transcription. When on-device recognition is unavailable for
+ * the language (no offline pack), the recognizer's network-class
+ * errors map to "offline-unavailable" and the notice names the fix —
+ * download the offline pack, or type (typing works fully offline).
+ * Whether fa-IR recognition works in airplane mode on Mahdi's phone
+ * is what the airplane-mode test plan verifies; the listing/Data
+ * Safety wording follows that result.
+ *
  * The real plugin is loaded lazily (dynamic import) so this module is
  * importable in a plain Node test: tests inject a stub plugin through
  * createNativeSpeech() and never touch the native recognizer.
@@ -60,16 +74,14 @@ export type SpeechErrorCode =
   | "stalled"
   | "service-missing"
   | "unknown"
-  /** Round 9 — server transcription failures (the hook maps the
-      server-transcription outcome to these; speechNotice names
-      each one in the user's language). */
-  | "key-missing"
-  | "server-old"
-  | "server-busy"
-  | "bad-audio"
-  | "sign-in"
-  | "offline"
-  | "timeout";
+  /** Round 12 — on-device recognition is not available for this
+      language on this phone: the recognizer was asked to prefer
+      offline (EXTRA_PREFER_OFFLINE) and still reported a network
+      failure, so the offline language pack is missing. The notice
+      names the fix (download the pack, or type). There is NO
+      server transcription fallback any more — audio never leaves
+      the device for transcription. */
+  | "offline-unavailable";
 
 export type NativeSpeechPermissionState = "prompt" | "denied" | "granted";
 
@@ -90,6 +102,10 @@ export type NativeSpeechPlugin = {
     prompt?: string;
     popup?: boolean;
     partialResults?: boolean;
+    /** Round 12 — ask the recognizer to stay on-device
+        (RecognizerIntent.EXTRA_PREFER_OFFLINE, added to the
+        plugin by the patch in frontend/patches/). */
+    preferOffline?: boolean;
   }) => Promise<{ matches?: string[] }>;
   stop: () => Promise<void>;
   addListener: {
@@ -124,8 +140,10 @@ export type NativeSpeechCallbacks = {
   /**
    * Round 11 — the recognizer died mid-session (the patched
    * plugin's "recognitionError" event). Fires after onStarted, so
-   * the session was live: the hook must name the failure and try
-   * the server recorder instead of going silent.
+   * the session was live: the hook must name the failure instead
+   * of going silent. (Round 12: there is no server recorder to
+   * fall back to — the named cause is the whole answer, with
+   * typing as the always-available path.)
    */
   onError: (code: SpeechErrorCode) => void;
 };
@@ -193,11 +211,50 @@ export type NativeSpeechDeps = {
 function mapStartError(message: string): SpeechErrorCode {
   const text = message.toLowerCase();
   if (/insufficient permissions|permission/i.test(text)) return "not-allowed";
-  if (/network/i.test(text)) return "network";
+  // Round 12: a network failure after EXTRA_PREFER_OFFLINE means
+  // on-device recognition is not available for this language on
+  // this phone (no offline pack) — name that, not a generic
+  // "needs network", and never fall back to a server.
+  if (/network|server error/i.test(text)) return "offline-unavailable";
   if (/no match|no speech/i.test(text)) return "no-speech";
   if (/audio/i.test(text)) return "audio-capture";
   if (/busy|recognizer/i.test(text)) return "unknown";
   return "unknown";
+}
+
+/**
+ * Map a SpeechRecognizer error constant (the patched plugin's
+ * "recognitionError" event carries it as `code`) to a
+ * SpeechErrorCode. The numeric code is authoritative; the
+ * message text is only a fallback for unknown codes.
+ *
+ * Round 12: with EXTRA_PREFER_OFFLINE set, the network-class
+ * errors (ERROR_NETWORK_TIMEOUT 1, ERROR_NETWORK 2,
+ * ERROR_SERVER 4 — the service's cloud backend failed) all mean
+ * the same thing to the user: on-device recognition is not
+ * available for this language on this phone yet. They map to
+ * "offline-unavailable", whose notice names the fix (download
+ * the offline language pack, or type — typing works offline).
+ */
+export function mapRecognitionError(
+  code: number,
+  message: string,
+): SpeechErrorCode {
+  switch (code) {
+    case 1: // ERROR_NETWORK_TIMEOUT
+    case 2: // ERROR_NETWORK
+    case 4: // ERROR_SERVER
+      return "offline-unavailable";
+    case 3: // ERROR_AUDIO
+      return "audio-capture";
+    case 6: // ERROR_SPEECH_TIMEOUT
+    case 7: // ERROR_NO_MATCH
+      return "no-speech";
+    case 9: // ERROR_INSUFFICIENT_PERMISSIONS
+      return "not-allowed";
+    default:
+      return mapStartError(message ?? "");
+  }
 }
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | "timeout"> {
@@ -362,8 +419,8 @@ export function createNativeSpeech(deps: NativeSpeechDeps) {
           // only emits this when patched (see patches/); on an
           // unpatched plugin this listener simply never fires and
           // behaviour is unchanged.
-          await native.addListener("recognitionError", ({ error }) => {
-            callbacks.onError(mapStartError(error ?? ""));
+          await native.addListener("recognitionError", ({ error, code }) => {
+            callbacks.onError(mapRecognitionError(code ?? 0, error ?? ""));
           }),
         );
       } catch {
@@ -375,11 +432,17 @@ export function createNativeSpeech(deps: NativeSpeechDeps) {
     try {
       // No popup: hands-free means no Google dialog in the way.
       // partialResults: live text while talking, final matches too.
+      // preferOffline (round 12): recognition stays on the phone
+      // whenever the device has the language's offline pack; if
+      // it does not, the recognizer reports a network-class
+      // error and the user is told honestly — audio is never
+      // sent to a server for transcription.
       await native.start({
         language,
         maxResults: 1,
         popup: false,
         partialResults: true,
+        preferOffline: true,
       });
     } catch (error) {
       return {

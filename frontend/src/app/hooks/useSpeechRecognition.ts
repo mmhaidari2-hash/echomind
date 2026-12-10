@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Locale } from "../lib/direction";
 import { isNativeApp } from "../lib/native";
-import { transcribeAudio } from "../../services/api";
 import {
   createNativeSpeech,
   loadNativeSpeechPlugin,
@@ -13,10 +12,6 @@ import {
   type SpeechErrorCode,
   type SpeechServiceProbe,
 } from "../../services/speech";
-import {
-  getServerTranscription,
-  type ServerTranscribeReason,
-} from "../../services/serverTranscription";
 
 export type { SpeechErrorCode } from "../../services/speech";
 
@@ -184,20 +179,6 @@ export function useSpeechRecognition({
       immediately, and the gate/watchdog below turn a hung start into
       a visible error instead of silence. */
   const [starting, setStarting] = useState(false);
-  /** Round 9 — true while a recorded server utterance is being
-      transcribed. The mic is not recording then (the mic button is
-      back to gold), but the voice attempt is not over: the transcript
-      is still on its way, and a new press must wait for it. */
-  const [transcribing, setTranscribing] = useState(false);
-  /** Round 9 — the current session records with MediaRecorder and
-      transcribes on the server instead of the native recognizer. */
-  const serverModeRef = useRef(false);
-  /** Live mirror of `transcribing` (start() must ignore presses
-      while a transcription is in flight). */
-  const transcribingRef = useRef(false);
-  /** One server fallback per start attempt: the started gate and
-      the watchdog must not each launch their own recording. */
-  const serverFallbackTriedRef = useRef(false);
   const [transcript, setTranscript] = useState("");
   const [interimTranscript, setInterimTranscript] = useState("");
   const [error, setError] = useState<SpeechErrorCode | null>(null);
@@ -263,21 +244,11 @@ export function useSpeechRecognition({
       setProbed(true);
       return;
     }
-    // Round 9 — the server recorder (MediaRecorder + /voice/transcribe)
-    // is a voice path too: if this runtime can record audio, voice is
-    // available even with no on-device recognizer and no Web Speech.
-    // Without this, the composer would wrongly call voice "not
-    // supported" on a phone whose recognizer is missing but whose
-    // microphone records fine.
-    if (
-      typeof window !== "undefined" &&
-      typeof window.MediaRecorder !== "undefined" &&
-      typeof navigator.mediaDevices?.getUserMedia === "function"
-    ) {
-      setSupported(true);
-      setProbed(true);
-      return;
-    }
+    // Round 12: voice is supported only when speech can be
+    // recognised ON the device (Web Speech here, or the native
+    // recognizer probed below). The round-9 MediaRecorder +
+    // server-transcription path is deleted, so a bare microphone
+    // no longer counts as voice support.
     if (!isNativeApp()) {
       setProbed(true);
       return;
@@ -350,14 +321,10 @@ export function useSpeechRecognition({
     shouldListenRef.current = false;
     setListening(false);
     setStarting(false);
-    setTranscribing(false);
-    transcribingRef.current = false;
-    serverModeRef.current = false;
     clearStartWatchdog();
     clearStartedGate();
     clearNoResultsWatchdog();
     clearHarvest();
-    getServerTranscription(transcribeAudio).release();
     void nativeRef.current?.release().catch(() => undefined);
     nativeRef.current = null;
     const recognition = recognitionRef.current;
@@ -394,83 +361,6 @@ export function useSpeechRecognition({
     }
     return "stalled";
   }, []);
-
-  /** Round 9 — map a server transcription outcome to the visible
-      error code. A failed transcription is never silence: the
-      notice names the cause (key / old server / busy / sign-in). */
-  const serverTranscribeError = useCallback(
-    (reason: ServerTranscribeReason): SpeechErrorCode => {
-      switch (reason) {
-        case "key-missing":
-          return "key-missing";
-        case "server-old":
-          return "server-old";
-        case "server-busy":
-          return "server-busy";
-        case "bad-audio":
-          return "bad-audio";
-        case "sign-in":
-          return "sign-in";
-        case "offline":
-          return "offline";
-        case "timeout":
-          return "timeout";
-        default:
-          return "unknown";
-      }
-    },
-    [],
-  );
-
-  /**
-   * Round 9 — start a SERVER recording session (MediaRecorder +
-   * POST /voice/transcribe). This is the fallback when the native
-   * recognizer cannot start: it bypasses the SpeechRecognizer
-   * service entirely and only needs the microphone + the server.
-   * One attempt per start (the started gate and the watchdog share
-   * this guard). Returns true when the server session is live.
-   * A permission denial is reported immediately (micDenied) — the
-   * native path would hit the same wall, so there is nothing to
-   * fall back to. Any other failure leaves the caller's error in
-   * place (the caller then shows its own cause).
-   */
-  const tryServerSession = useCallback(
-    async (gen: number): Promise<boolean> => {
-      if (serverFallbackTriedRef.current) return false;
-      serverFallbackTriedRef.current = true;
-      const server = getServerTranscription(transcribeAudio);
-      const result = await server.start();
-      if (generationRef.current !== gen) {
-        server.release();
-        return false;
-      }
-      if (!result.ok) {
-        if (result.reason === "not-allowed") {
-          shouldListenRef.current = false;
-          setListening(false);
-          setStarting(false);
-          setError("not-allowed");
-        } else if (result.reason === "no-mic") {
-          shouldListenRef.current = false;
-          setListening(false);
-          setStarting(false);
-          setError("audio-capture");
-        } else if (result.reason === "busy") {
-          shouldListenRef.current = false;
-          setListening(false);
-          setStarting(false);
-          setError("unknown");
-        }
-        return false;
-      }
-      serverModeRef.current = true;
-      setListening(true);
-      setStarting(false);
-      setError(null);
-      return true;
-    },
-    [],
-  );
 
   /** Commit the pending partial as final, once per session. The merge
       replaces (not appends) when the pending text extends the chunk
@@ -717,35 +607,18 @@ export function useSpeechRecognition({
         // The user already stopped (or the session already ended):
         // the stop won, and the harvest owns the outcome.
         if (!shouldListenRef.current) return;
-        // The server session already owns this attempt: a native
-        // error arriving now is stale (the native service was
-        // released when the server took over).
-        if (serverModeRef.current) return;
         clearNoResultsWatchdog();
-        // Name the failure first, then try the server recorder —
-        // the same fallback the start-failure paths use — so the
-        // user can keep talking instead of staring at silence.
+        // Round 12: name the failure and end the session. There
+        // is no server recorder to fall back to — audio never
+        // leaves the device for transcription. The notice names
+        // the cause (e.g. offline-unavailable: download the
+        // language pack, or type).
+        shouldListenRef.current = false;
+        setListening(false);
+        setStarting(false);
         setError(code);
-        void (async () => {
-          if (await tryServerSession(gen)) {
-            // Recovered on the server: the dead native session is
-            // released (tryServerSession cleared the error — the
-            // notice reads "recording" again, not a failure).
-            void native.release().catch(() => undefined);
-            if (nativeRef.current === native) nativeRef.current = null;
-            return;
-          }
-          if (generationRef.current !== gen) return;
-          // The server could not start either: end the session with
-          // the named cause — the native code, unless the server
-          // attempt already named a more precise one (e.g. the
-          // microphone permission, which it sets itself above).
-          shouldListenRef.current = false;
-          setListening(false);
-          setStarting(false);
-          void native.release().catch(() => undefined);
-          if (nativeRef.current === native) nativeRef.current = null;
-        })();
+        void native.release().catch(() => undefined);
+        if (nativeRef.current === native) nativeRef.current = null;
       },
     };
     const result = await native.start(langRef.current, callbacks);
@@ -763,66 +636,42 @@ export function useSpeechRecognition({
       // service is stalled (zombie bind) and the session is killed.
       clearStartedGate();
       startedGateRef.current = window.setTimeout(() => {
-        void (async () => {
-          if (generationRef.current !== gen) return;
-          if (!shouldListenRef.current || listeningRef.current) return;
-          // Round 9: the native start resolved but the recognizer
-          // never began listening (zombie bind) — try the server
-          // recorder instead of failing with the stall error. If
-          // the server attempt already reported a cause (e.g. the
-          // microphone permission), keep that instead of the stall.
-          if (await tryServerSession(gen)) {
-            void native.release().catch(() => undefined);
-            if (nativeRef.current === native) nativeRef.current = null;
-            return;
-          }
-          if (generationRef.current !== gen) return;
-          if (!shouldListenRef.current) return;
-          shouldListenRef.current = false;
-          setListening(false);
-          setStarting(false);
-          setError(stallError());
-          void native.release().catch(() => undefined);
-          if (nativeRef.current === native) nativeRef.current = null;
-        })();
+        if (generationRef.current !== gen) return;
+        if (!shouldListenRef.current || listeningRef.current) return;
+        // The native start resolved but the recognizer never
+        // began listening (zombie bind): fail visibly, naming
+        // the stall from the service probe. (Round 12: no
+        // server recorder to try instead.)
+        shouldListenRef.current = false;
+        setListening(false);
+        setStarting(false);
+        setError(stallError());
+        void native.release().catch(() => undefined);
+        if (nativeRef.current === native) nativeRef.current = null;
       }, STARTED_GATE_MS);
       return;
     }
     nativeRef.current = null;
     await native.release().catch(() => undefined);
     if (result.code === "unsupported") {
-      // No native recognizer here: try the server recorder before
-      // falling through to Web Speech, which reports "unsupported"
-      // honestly in a WebView. (Round 9.) If the server attempt
-      // already reported a cause (e.g. the microphone permission),
-      // keep that — falling through to Web Speech would overwrite
-      // it with a generic "unsupported".
-      if (await tryServerSession(gen)) return;
+      // No native recognizer here: fall through to Web Speech,
+      // which reports "unsupported" honestly in a WebView.
+      // (Round 12: the round-9 server recorder that used to sit
+      // between these two is deleted — audio never leaves the
+      // device for transcription.)
       if (generationRef.current !== gen) return;
       if (!shouldListenRef.current) return;
       startWeb();
       return;
     }
-    // Round 9 — the native start failed for a reason the server
-    // route does not share (no recognizer service, a hung start, a
-    // network failure): try the server recorder. A permission
-    // denial ("not-allowed") and session outcomes ("no-speech",
-    // "audio-capture") are NOT retried — the server would hit the
-    // same wall or the same empty mic.
-    if (
-      result.code === "unknown" ||
-      result.code === "network" ||
-      result.code === "stalled" ||
-      result.code === "service-missing"
-    ) {
-      if (await tryServerSession(gen)) return;
-      if (generationRef.current !== gen) return;
-      if (!shouldListenRef.current) return;
-    }
+    // The native start failed: name its cause. A network-class
+    // failure arrives as "offline-unavailable" (the offline
+    // language pack is missing) — the notice says so and names
+    // the fix instead of sending audio to a server.
     shouldListenRef.current = false;
     setListening(false);
     setError(result.code);
-  }, [startWeb, clearStartWatchdog, clearStartedGate, clearNoResultsWatchdog, stallError, tryServerSession]);
+  }, [startWeb, clearStartWatchdog, clearStartedGate, clearNoResultsWatchdog, stallError]);
 
   /** Native start. The hang watchdog lives in `start()` (one
       watchdog for both paths) — a native start that never resolves
@@ -839,15 +688,9 @@ export function useSpeechRecognition({
   /** One start path for every entry point (mic button, widget, Speak
       action): native on the phone, Web Speech on the web. */
   const start = useCallback(() => {
-    // Round 9: a transcription is still in flight — the previous
-    // voice attempt is not over. Ignore the press instead of
-    // starting a second session over it.
-    if (transcribingRef.current) return;
     generationRef.current += 1;
     stopRequestedRef.current = false;
     shouldListenRef.current = true;
-    serverModeRef.current = false;
-    serverFallbackTriedRef.current = false;
     emptyNativeSessionsRef.current = 0;
     finalsRef.current = "";
     lastPartialRef.current = "";
@@ -868,30 +711,24 @@ export function useSpeechRecognition({
     clearStartWatchdog();
     const gen = generationRef.current;
     startWatchdogRef.current = window.setTimeout(() => {
-      void (async () => {
-        if (generationRef.current !== gen) return;
-        if (!shouldListenRef.current || listeningRef.current) return;
-        // Round 9: the start never resolved and never called back —
-        // try the server recorder before failing visibly. If the
-        // server attempt already reported a cause (e.g. the
-        // microphone permission), keep that instead of the stall.
-        if (await tryServerSession(gen)) return;
-        if (generationRef.current !== gen) return;
-        if (!shouldListenRef.current) return;
-        shouldListenRef.current = false;
-        setListening(false);
-        setStarting(false);
-        setError(stallError());
-        void nativeRef.current?.release().catch(() => undefined);
-        nativeRef.current = null;
-      })();
+      if (generationRef.current !== gen) return;
+      if (!shouldListenRef.current || listeningRef.current) return;
+      // The start never resolved and never called back: fail
+      // visibly, naming the stall. (Round 12: no server
+      // recorder to try instead.)
+      shouldListenRef.current = false;
+      setListening(false);
+      setStarting(false);
+      setError(stallError());
+      void nativeRef.current?.release().catch(() => undefined);
+      nativeRef.current = null;
     }, START_WATCHDOG_MS);
     if (isNativeApp()) {
       void startNative();
       return;
     }
     startWeb();
-  }, [startNative, startWeb, clearStartWatchdog, stallError, clearHarvest, clearNoResultsWatchdog, tryServerSession]);
+  }, [startNative, startWeb, clearStartWatchdog, stallError, clearHarvest, clearNoResultsWatchdog]);
 
   const stop = useCallback(() => {
     generationRef.current += 1;
@@ -902,59 +739,6 @@ export function useSpeechRecognition({
     clearStartWatchdog();
     clearStartedGate();
     clearNoResultsWatchdog();
-    // Round 9 — server session: stop the recorder, transcribe the
-    // audio, and hand the finished utterance to the consumer exactly
-    // like the native harvest below does. The transcript auto-sends
-    // through the same onSessionEnd callback, so the always-answer
-    // path replies to it (or names the cause) like a typed message.
-    // A failed transcription is never silence: the notice names the
-    // cause (key / old server / busy / sign-in). An empty transcript
-    // (silence) is "no speech detected".
-    if (serverModeRef.current) {
-      serverModeRef.current = false;
-      const server = getServerTranscription(transcribeAudio);
-      setTranscribing(true);
-      transcribingRef.current = true;
-      void (async () => {
-        // Round 11 (F5) — transcribing must ALWAYS clear, even if
-        // the recorder or the transcribe call throws: start()
-        // ignores every press while transcribingRef is true, so a
-        // stuck flag bricks the mic until reload.
-        try {
-          const recorded = await server.stop();
-          if (!recorded.ok) {
-            setError(
-              recorded.reason === "no-speech"
-                ? "no-speech"
-                : recorded.reason === "not-allowed"
-                  ? "not-allowed"
-                  : recorded.reason === "no-mic"
-                    ? "audio-capture"
-                    : "unknown",
-            );
-            return;
-          }
-          const outcome = await server.transcribe(
-            recorded.blob,
-            langRef.current === "fa-IR" ? "fa" : "en",
-          );
-          if (!outcome.ok) {
-            setError(serverTranscribeError(outcome.reason));
-            return;
-          }
-          const text = outcome.transcript.trim();
-          if (!text) {
-            setError("no-speech");
-            return;
-          }
-          onSessionEndRef.current?.(text);
-        } finally {
-          setTranscribing(false);
-          transcribingRef.current = false;
-        }
-      })();
-      return;
-    }
     // Commit the pending partial now: a zombied session may never
     // fire the "stopped" event that would commit it. The per-session
     // committed flag keeps a late onFinal from duplicating it.
@@ -1001,7 +785,7 @@ export function useSpeechRecognition({
       // it names the real cause.
       if (!errorRef.current) setError("no-speech");
     }, FINAL_HARVEST_MS);
-  }, [clearStartWatchdog, clearStartedGate, clearNoResultsWatchdog, commitPendingText, clearHarvest, serverTranscribeError]);
+  }, [clearStartWatchdog, clearStartedGate, clearNoResultsWatchdog, commitPendingText, clearHarvest]);
 
   const toggle = useCallback(() => {
     if (shouldListenRef.current || listening) stop();
@@ -1016,7 +800,6 @@ export function useSpeechRecognition({
     serviceProbe,
     listening,
     starting,
-    transcribing,
     transcript,
     interimTranscript,
     error,
