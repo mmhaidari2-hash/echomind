@@ -73,6 +73,7 @@ for (const token of [
   "android.permission.CAMERA",
   "android.permission.INTERNET",
   "android.permission.ACCESS_NETWORK_STATE",
+  "android.permission.READ_CALENDAR",
   "android.hardware.microphone",
   "android.hardware.camera",
   "network_security_config",
