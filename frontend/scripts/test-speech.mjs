@@ -29,6 +29,12 @@
  *  - round 11: the patched plugin's "recognitionError" event (the
  *    mid-session error channel) reaches onError with the mapped
  *    code; the listener is registered exactly once.
+ *  - round 12: every start prefers on-device recognition
+ *    (preferOffline); network-class recognizer errors map to
+ *    "offline-unavailable" (no offline pack), never to a server
+ *    fallback; and a source guard proves the server transcription
+ *    path is deleted (no transcribeAudio / serverTranscription /
+ *    "/voice/transcribe" call anywhere in the app sources).
  *
  * Usage (from the frontend verification copy):
  *   node scripts/test-speech.mjs
@@ -68,7 +74,7 @@ if (compiled.status !== 0) {
   throw new Error("tsc failed to compile speech.ts");
 }
 
-const { createNativeSpeech, mergeLateFinal } = await import(join(outDir, "speech.js"));
+const { createNativeSpeech, mergeLateFinal, mapRecognitionError } = await import(join(outDir, "speech.js"));
 
 function stubPlugin(overrides = {}) {
   const listeners = { partialResults: [], listeningState: [], recognitionError: [] };
@@ -170,6 +176,9 @@ try {
       maxResults: 1,
       popup: false,
       partialResults: true,
+      // Round 12: recognition must prefer on-device
+      // (EXTRA_PREFER_OFFLINE) on every start.
+      preferOffline: true,
     });
     stub.fireState("started");
     assert.equal(seen.started, 1);
@@ -251,9 +260,12 @@ try {
       loadPlugin: async () => ({ plugin: stub.plugin }),
     });
     const { cbs } = callbacks();
+    // Round 12: a network failure after preferOffline means
+    // on-device recognition is unavailable for this language —
+    // never a server fallback.
     assert.deepEqual(await speech.start("fa-IR", cbs), {
       ok: false,
-      code: "network",
+      code: "offline-unavailable",
     });
   }
 
@@ -436,22 +448,22 @@ try {
     assert.equal(seen.started, 1);
     // The recognizer dies mid-session: the error reaches the hook.
     stub.fireError("Network error", 2);
-    assert.deepEqual(seen.errors, ["network"]);
+    assert.deepEqual(seen.errors, ["offline-unavailable"]);
     // A second, unrelated death maps independently.
     stub.fireError("No match", 7);
-    assert.deepEqual(seen.errors, ["network", "no-speech"]);
+    assert.deepEqual(seen.errors, ["offline-unavailable", "no-speech"]);
   }
 
   // --- round 11: error message -> code mapping ---------------------------
   {
     const cases = [
-      ["Network timeout", "network"],
+      ["Network timeout", "offline-unavailable"],
       ["Audio recording error", "audio-capture"],
       ["Insufficient permissions", "not-allowed"],
       ["No speech input", "no-speech"],
       ["RecognitionService busy", "unknown"],
       ["Client side error", "unknown"],
-      ["error from server", "unknown"],
+      ["Server error", "offline-unavailable"],
       ["Didn't understand, please try again.", "unknown"],
     ];
     for (const [message, code] of cases) {
@@ -527,7 +539,60 @@ try {
     await speech.release();
   }
 
-  console.log("speech: all cases pass");
+    // --- round 12: offline preference + no server fallback ---------------
+  {
+    // Numeric SpeechRecognizer codes are authoritative.
+    assert.equal(mapRecognitionError(1, ""), "offline-unavailable"); // NETWORK_TIMEOUT
+    assert.equal(mapRecognitionError(2, ""), "offline-unavailable"); // NETWORK
+    assert.equal(mapRecognitionError(4, ""), "offline-unavailable"); // SERVER
+    assert.equal(mapRecognitionError(3, ""), "audio-capture"); // AUDIO
+    assert.equal(mapRecognitionError(6, ""), "no-speech"); // SPEECH_TIMEOUT
+    assert.equal(mapRecognitionError(7, ""), "no-speech"); // NO_MATCH
+    assert.equal(mapRecognitionError(9, ""), "not-allowed"); // INSUFFICIENT_PERMISSIONS
+    assert.equal(mapRecognitionError(8, "RecognitionService busy"), "unknown"); // BUSY
+    // Unknown code falls back to the message text.
+    assert.equal(mapRecognitionError(0, "Network error"), "offline-unavailable");
+
+    // A live session dying with a network error ends as
+    // offline-unavailable — the honest "no offline pack" cause.
+    const stub = stubPlugin();
+    const speech = createNativeSpeech({
+      loadPlugin: async () => ({ plugin: stub.plugin }),
+    });
+    const { seen, cbs } = callbacks();
+    await speech.start("fa-IR", cbs);
+    stub.fireState("started");
+    stub.fireError("Network timeout", 1);
+    assert.deepEqual(seen.errors, ["offline-unavailable"]);
+    await speech.release();
+
+    // Source guard: the server transcription path is deleted.
+    // Audio must never leave the device for transcription, so
+    // no app source may reference the old client, and the
+    // service file itself must not exist.
+    const { readFileSync, existsSync } = await import("node:fs");
+    const srcDir = join(here, "..", "src");
+    const guarded = [
+      join(srcDir, "services", "speech.ts"),
+      join(srcDir, "services", "api.ts"),
+      join(srcDir, "app", "hooks", "useSpeechRecognition.ts"),
+      join(srcDir, "app", "components", "ChatInput.tsx"),
+    ];
+    for (const file of guarded) {
+      const text = readFileSync(file, "utf-8");
+      assert.ok(!text.includes("transcribeAudio"), `${file} must not reference transcribeAudio`);
+      assert.ok(!text.includes("getServerTranscription"), `${file} must not reference getServerTranscription`);
+      assert.ok(!text.includes('"/voice/transcribe"'), `${file} must not call /voice/transcribe`);
+      assert.ok(!text.includes("new MediaRecorder"), `${file} must not record audio for a server`);
+      assert.ok(!text.includes("getUserMedia"), `${file} must not capture audio for a server`);
+    }
+    assert.ok(
+      !existsSync(join(srcDir, "services", "serverTranscription.ts")),
+      "serverTranscription.ts must be deleted",
+    );
+  }
+
+console.log("speech: all cases pass");
 } finally {
   rmSync(outDir, { recursive: true, force: true });
 }

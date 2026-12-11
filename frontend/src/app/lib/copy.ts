@@ -32,6 +32,11 @@ export const copy = {
       "Microphone permission is off. Allow it in Settings → Apps → EchoMind → Permissions, then try again.",
     speechNoSpeech: "No speech detected. Tap the mic and try again.",
     speechNetwork: "Voice recognition needs a network connection.",
+    /** Round 12 — on-device recognition is unavailable for this
+        language (no offline pack). Name the fix; typing is the
+        always-offline path. Audio is never sent to a server. */
+    speechOfflineUnavailable:
+      "On-device voice recognition isn't available for this language on this phone yet — the offline language pack is missing. Download it in Settings → Google → Speech recognition → Offline speech recognition, or type instead: typing works fully offline.",
     speechAudio: "No microphone was found.",
     speechUnknown: "Voice input failed. Try again.",
     /** Round 4: the recognizer started but never began listening
@@ -39,22 +44,10 @@ export const copy = {
         failure. */
     speechStalled:
       "The phone's speech service didn't start. Try again — if it keeps failing, make sure the Google app is enabled.",
-    /** Round 9: the endpoint now exists, so this line is only shown
-        when BOTH the on-device recognizer AND the server recorder
-        cannot start (no MediaRecorder either) — say so plainly. */
+    /** Round 12: the on-device recognizer cannot start and there
+        is no server fallback — say so plainly; typing works. */
     speechServiceMissing:
-      "The phone's speech service isn't available, and server transcription couldn't start either — please type for now.",
-    /** Round 9 — server transcription states. Every voice attempt
-        ends in a visible result, never silence. */
-    transcribing: "Turning your voice into text…",
-    transcribeKeyMissing:
-      "Voice transcription isn't available yet — no model is connected. Type instead for now.",
-    transcribeServerOld:
-      "The server is still running the older version, so server transcription isn't available yet. Type for now — it arrives with the next server update.",
-    transcribeServerBusy:
-      "The transcription server is busy right now. Please try again in a moment.",
-    transcribeBadAudio:
-      "That recording couldn't be read. Try again — speak a little closer to the phone.",
+      "The phone's speech service isn't available — please type for now. Typing works fully offline.",
     emptyThread:
       "Your message stays on this device. Live replies connect in a later phase.",
     thinking: "EchoMind is thinking…",
@@ -293,6 +286,10 @@ export const copy = {
       "دسترسی به میکروفون خاموش است. در تنظیمات ← برنامه‌ها ← EchoMind ← دسترسی‌ها آن را روشن کنید و دوباره تلاش کنید.",
     speechNoSpeech: "صدایی شنیده نشد. دوباره روی میکروفون بزنید.",
     speechNetwork: "تشخیص گفتار به اتصال شبکه نیاز دارد.",
+    /** Round 12 — تشخیص روی گوشی برای این زبان در دسترس نیست
+        (بستهٔ آفلاین نیست). راه‌حل را بگو؛ تایپ همیشه آفلاین است. */
+    speechOfflineUnavailable:
+      "تشخیص گفتار روی خود گوشی برای این زبان هنوز روی این گوشی در دسترس نیست — بستهٔ زبان آفلاین نصب نشده. از تنظیمات ← گوگل ← تشخیص گفتار ← تشخیص گفتار آفلاین دانلودش کن، یا تایپ کن: تایپ کاملاً آفلاین کار می‌کند.",
     speechAudio: "میکروفونی پیدا نشد.",
     speechUnknown: "ورودی صوتی ناموفق بود. دوباره تلاش کنید.",
     /** Round 4: the recognizer started but never began listening
@@ -300,22 +297,10 @@ export const copy = {
         failure. */
     speechStalled:
       "سرویس گفتار گوشی شروع نشد. دوباره تلاش کنید — اگر باز هم نشد، مطمئن شوید برنامهٔ Google فعال است.",
-    /** Round 9: the endpoint now exists, so this line is only shown
-        when BOTH the on-device recognizer AND the server recorder
-        cannot start (no MediaRecorder either) — say so plainly. */
+    /** Round 12: تشخیص‌دهندهٔ روی گوشی شروع نمی‌شود و پشتیبان
+        سروری هم نیست — رک بگو؛ تایپ کار می‌کند. */
     speechServiceMissing:
-      "سرویس گفتار گوشی در دسترس نیست و رونویسی سرور هم شروع نشد — فعلاً تایپ کنید.",
-    /** Round 9 — server transcription states. Every voice attempt
-        ends in a visible result, never silence. */
-    transcribing: "در حال تبدیل صدا به متن…",
-    transcribeKeyMissing:
-      "رونویسی صدا هنوز در دسترس نیست — مدل وصل نیست. فعلاً تایپ کن.",
-    transcribeServerOld:
-      "سرور هنوز نسخهٔ قدیمی را اجرا می‌کند، پس رونویسی سرور هنوز در دسترس نیست. فعلاً تایپ کن — با به‌روزرسانی بعدی سرور می‌آید.",
-    transcribeServerBusy:
-      "سرور رونویسی الان شلوغ است. لطفاً لحظه‌ای دیگر دوباره تلاش کنید.",
-    transcribeBadAudio:
-      "آن ضبط خوانده نشد. دوباره تلاش کن — کمی نزدیک‌تر به گوشی صحبت کن.",
+      "سرویس گفتار گوشی در دسترس نیست — فعلاً تایپ کن. تایپ کاملاً آفلاین کار می‌کند.",
     emptyThread:
       "پیام روی همین دستگاه می‌ماند. پاسخ زنده در فازهای بعدی وصل می‌شود.",
     thinking: "اکومایند در حال فکر کردن است…",

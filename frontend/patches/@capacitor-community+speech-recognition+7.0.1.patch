@@ -1,8 +1,43 @@
 diff --git a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-index a99ea69..ef625f9 100644
 --- a/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
 +++ b/node_modules/@capacitor-community/speech-recognition/android/src/main/java/com/getcapacitor/community/speechrecognition/SpeechRecognition.java
-@@ -283,6 +283,17 @@ public class SpeechRecognition extends Plugin implements Constants {
+@@ -81,7 +81,11 @@
+         String prompt = call.getString("prompt", null);
+         boolean partialResults = call.getBoolean("partialResults", false);
+         boolean popup = call.getBoolean("popup", false);
+-        beginListening(language, maxResults, prompt, partialResults, popup, call);
++        // EchoMind round 12: prefer on-device recognition
++        // (EXTRA_PREFER_OFFLINE) so speech stays on the phone
++        // whenever the language's offline pack is installed.
++        boolean preferOffline = call.getBoolean("preferOffline", false);
++        beginListening(language, maxResults, prompt, partialResults, popup, preferOffline, call);
+     }
+ 
+     @PluginMethod
+@@ -157,6 +161,7 @@
+         String prompt,
+         final boolean partialResults,
+         boolean showPopup,
++        boolean preferOffline,
+         PluginCall call
+     ) {
+         Logger.info(getLogTag(), "Beginning to listen for audible speech");
+@@ -168,6 +173,14 @@
+         intent.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, bridge.getActivity().getPackageName());
+         intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, partialResults);
+         intent.putExtra("android.speech.extra.DICTATION_MODE", partialResults);
++        if (preferOffline) {
++            // EchoMind round 12: ask the recognition service to
++            // stay on-device. If the language has no offline
++            // pack, the service reports a network-class error
++            // and the JS side names that honestly — audio is
++            // never sent to a server for transcription.
++            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
++        }
+ 
+         if (prompt != null) {
+             intent.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt);
+@@ -283,6 +296,17 @@
              SpeechRecognition.this.stopListening();
              String errorMssg = getErrorText(error);
  
@@ -11,7 +46,7 @@ index a99ea69..ef625f9 100644
 +            // dropped and JS never hears about a recognizer that
 +            // dies mid-session — the session ends in total silence.
 +            // Notify the error explicitly so the JS hook can name
-+            // the cause and fall back to the server recorder.
++            // the cause instead of going silent.
 +            JSObject ret = new JSObject();
 +            ret.put("error", errorMssg);
 +            ret.put("code", error);
