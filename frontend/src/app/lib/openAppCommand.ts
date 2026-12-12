@@ -320,6 +320,12 @@ function stripPleasantries(text: string): string {
   return text
     .replace(/^(please|لطفا|لطفاً)\s+/g, "")
     .replace(/\s+(please|لطفا|لطفاً)$/g, "")
+    // Voice transcripts start with discourse fillers («خب کروم رو
+    // باز کن») and end with «دیگه» («اینستا رو باز کن دیگه») —
+    // hard-test 11 Dec 2026. Stripping them only matters when the
+    // remainder is an open command; chat text still falls through.
+    .replace(/^(?:خب|خوب|امم|ام|آهان|باشه|اوه)\s+/g, "")
+    .replace(/\s+دیگه$/g, "")
     .trim();
 }
 
@@ -330,7 +336,7 @@ const QUALIFIERS = new Set([
   "آخرین", "اولین", "جدید", "جدیدترین", "این", "آن", "اون",
   "اینو", "اونو", "اینا", "اونا", "همین", "همون",
   "وسطی", "وسط", "اولی", "دومی", "آخری", "بالایی", "پایینی",
-  "یه", "فلان", "مثلا", "دیگه", "هم",
+  "یه", "فلان", "مثلا", "دیگه", "هم", "لحظه", "دقیقه",
   "مو", "م", "ام", "من", "منو",
   "my", "latest", "newest", "new", "the", "this", "that",
 ]);
