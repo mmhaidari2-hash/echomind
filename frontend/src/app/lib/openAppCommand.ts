@@ -735,21 +735,16 @@ export function parseClarifyAnswer(
   return normalized.split(/\s+/).length <= 4 ? "unclear" : null;
 }
 
-/** The language the open-app reply should speak: the COMMAND's
-    language, not the UI toggle's. Mahdi's phone test (7 Dec 2026):
-    «کروم رو باز کن» was answered "Opened Chrome." — the receipt
-    must answer in the language it was spoken to. Persian script
-    anywhere in the command means Persian (a Persian command may
-    carry an English app name — «برو به chrome»); Latin letters
-    with no Persian script mean English ("open Chrome", bare
-    "WhatsApp"). Anything else keeps the UI locale. Same rule as
-    the backend guidance reply language, so every EchoMind reply
-    follows the user's language the same way. */
+/** The language every EchoMind reply speaks: English, always.
+    Mahdi's order (15 Dec 2026): no Persian visible in the app —
+    the English market build shows English only. Persian commands
+    are still understood (the parser above is unchanged; that is
+    the hidden moat), but receipts, clarifying questions, calendar
+    and undo replies all answer in English. The signature keeps
+    the old (text, fallback) shape so callers do not change. */
 export function openAppReplyLocale(
-  text: string,
-  fallback: "en" | "fa",
+  _text: string,
+  _fallback: "en" | "fa",
 ): "en" | "fa" {
-  if (/[\u0600-\u06FF]/.test(text)) return "fa";
-  if (/[A-Za-z]/.test(text)) return "en";
-  return fallback;
+  return "en";
 }

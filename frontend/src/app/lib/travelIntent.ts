@@ -71,10 +71,10 @@ function normalize(text: string): string {
     .trim();
 }
 
-function detectLocale(text: string, fallback: Locale): Locale {
-  return detectTextDirection(text, fallback === "fa" ? "rtl" : "ltr") === "rtl"
-    ? "fa"
-    : fallback;
+function detectLocale(_text: string, _fallback: Locale): Locale {
+  // English-only visible copy (Mahdi, 15 Dec 2026): Persian travel
+  // commands are still parsed, the reply speaks English.
+  return "en";
 }
 
 function findCity(haystack: string, skipId?: string | null): string | null {
