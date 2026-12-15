@@ -59,8 +59,8 @@ export default function PreferencesCard({
   const [retailer, setRetailer] = useState(preferences.preferred_retailer ?? "");
   const [bank, setBank] = useState(preferences.preferred_bank ?? "");
   const [tagText, setTagText] = useState(tags);
-  const [uiLanguage, setUiLanguage] = useState(preferences.ui_language ?? "en");
-  const [commandLanguage, setCommandLanguage] = useState(preferences.command_language ?? "auto");
+  const [uiLanguage, setUiLanguage] = useState<"en">("en");
+  const [commandLanguage, setCommandLanguage] = useState<"auto" | "en">(preferences.command_language === "en" ? "en" : "auto");
   const [externalLanguage, setExternalLanguage] = useState(preferences.external_language ?? "en-GB");
   const [homeMarket, setHomeMarket] = useState(preferences.home_market ?? "GB");
   const [jurisdiction, setJurisdiction] = useState(preferences.jurisdiction ?? "GB");
@@ -79,8 +79,8 @@ export default function PreferencesCard({
     setRetailer(preferences.preferred_retailer ?? "");
     setBank(preferences.preferred_bank ?? "");
     setTagText(tags);
-    setUiLanguage(preferences.ui_language ?? "en");
-    setCommandLanguage(preferences.command_language ?? "auto");
+    setUiLanguage("en");
+    setCommandLanguage(preferences.command_language === "en" ? "en" : "auto");
     setExternalLanguage(preferences.external_language ?? "en-GB");
     setHomeMarket(preferences.home_market ?? "GB");
     setJurisdiction(preferences.jurisdiction ?? "GB");
@@ -199,9 +199,8 @@ export default function PreferencesCard({
         <div className="grid grid-cols-2 gap-3">
           <label className="grid gap-1.5 text-xs text-muted">
             {locale === "fa" ? "زبان رابط" : "UI language"}
-            <select className={fieldClass} value={uiLanguage} onChange={(e) => setUiLanguage(e.target.value as "en" | "fa")}>
+            <select className={fieldClass} value="en" disabled aria-readonly="true">
               <option value="en">English</option>
-              <option value="fa">فارسی</option>
             </select>
           </label>
           <label className="grid gap-1.5 text-xs text-muted">
@@ -234,10 +233,9 @@ export default function PreferencesCard({
               <div className="grid grid-cols-2 gap-3">
                 <label className="grid gap-1.5 text-xs text-muted">
                   {locale === "fa" ? "زبان فرمان" : "Command language"}
-                  <select className={fieldClass} value={commandLanguage} onChange={(e) => setCommandLanguage(e.target.value as "auto" | "en" | "fa")}>
+                  <select className={fieldClass} value={commandLanguage} onChange={(e) => setCommandLanguage(e.target.value as "auto" | "en")}>
                     <option value="auto">Auto</option>
                     <option value="en">English</option>
-                    <option value="fa">فارسی</option>
                   </select>
                 </label>
                 <label className="grid gap-1.5 text-xs text-muted">

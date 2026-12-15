@@ -525,11 +525,10 @@ for (const text of mahdiHardChat) {
   });
 }
 
-// ---- receipts speak the command's language (7 Dec 2026) ----
-// Mahdi's phone test: «کروم رو باز کن» was answered "Opened
-// Chrome." — the receipt followed the UI toggle, not the command.
-// The reply language now comes from the command text itself, and
-// the receipt string is built exactly as page.tsx builds it
+// ---- receipts speak English, always (15 Dec 2026) ----
+// Mahdi's order: no Persian visible in the app. Persian commands
+// are still understood, but the receipt answers in English. The
+// receipt string is built exactly as page.tsx builds it
 // (copy[replyLocale].openAppOpened with the same-locale label).
 function receiptFor(text, uiLocale) {
   const command = parseOpenAppCommand(text);
@@ -538,23 +537,20 @@ function receiptFor(text, uiLocale) {
   const label = OPEN_APP_TARGETS[command.appId].label[replyLocale];
   return copy[replyLocale].openAppOpened.replace("{app}", label);
 }
-await hardCheck('"کروم رو باز کن" -> Persian receipt, even with EN UI', () => {
-  assert.equal(receiptFor("کروم رو باز کن", "en"), "«کروم» رو باز کردم.");
+await hardCheck('"کروم رو باز کن" -> English receipt (no Persian visible)', () => {
+  assert.equal(receiptFor("کروم رو باز کن", "en"), "Opened Chrome.");
 });
-await hardCheck('"open Chrome" -> English receipt, even with FA UI', () => {
+await hardCheck('"open Chrome" -> English receipt', () => {
   assert.equal(receiptFor("open Chrome", "fa"), "Opened Chrome.");
 });
-await hardCheck('"اینستاگرام رد بازکن" -> Persian Instagram receipt', () => {
-  assert.equal(
-    receiptFor("اینستاگرام رد بازکن", "en"),
-    "«اینستاگرام» رو باز کردم.",
-  );
+await hardCheck('"اینستاگرام رد بازکن" -> English Instagram receipt', () => {
+  assert.equal(receiptFor("اینستاگرام رد بازکن", "en"), "Opened Instagram.");
 });
 await hardCheck('"WhatsApp" (bare) -> English receipt', () => {
   assert.equal(receiptFor("WhatsApp", "fa"), "Opened WhatsApp.");
 });
-await hardCheck('"برو به chrome" (code-switch) -> Persian receipt', () => {
-  assert.equal(receiptFor("برو به chrome", "en"), "«کروم» رو باز کردم.");
+await hardCheck('"برو به chrome" (code-switch) -> English receipt', () => {
+  assert.equal(receiptFor("برو به chrome", "en"), "Opened Chrome.");
 });
 
 // ---- launcher service (stub plugin deps) ----
