@@ -262,11 +262,7 @@ function ThreadMessages({
 }
 
 export default function HomePage() {
-  // English-only visible UI (Mahdi, 15 Dec 2026): no Persian in the
-  // app, no language toggle, and a stored "fa" from an older build
-  // is ignored. Persian commands are still understood; every reply
-  // speaks English (openAppReplyLocale).
-  const locale = "en" as Locale;
+  const [locale, setLocale] = useState<Locale>("en");
   const [online, setOnline] = useState(false);
   // Round 6: the phone's own internet (Wi-Fi / mobile data), tracked
   // separately from the server health above. The offline banner must
@@ -409,7 +405,8 @@ export default function HomePage() {
   const shellDir = localeDir(locale);
 
   useEffect(() => {
-    window.localStorage.removeItem(LOCALE_KEY);
+    const stored = window.localStorage.getItem(LOCALE_KEY);
+    if (stored === "fa" || stored === "en") setLocale(stored);
     setWatches(loadWatches());
     const storedBalance = loadBalance();
     setBalance(storedBalance.amount);
@@ -428,7 +425,7 @@ export default function HomePage() {
       try {
         const [profile, life] = await Promise.all([getMemoryProfile(), getLifeSnapshot()]);
         if (cancelled) return;
-        setPreferences({ ...profile.preferences, locale: "en" });
+        setPreferences(profile.preferences);
         setLifeSnapshot(life);
         setTagText(profile.tags.filter((tag) => tag.active).map((tag) => tag.label).join(", "));
         if (storedConvo) {
@@ -460,10 +457,11 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = "en";
-    document.documentElement.dir = "ltr";
-    document.documentElement.classList.remove("font-fa");
-  }, []);
+    window.localStorage.setItem(LOCALE_KEY, locale);
+    document.documentElement.lang = locale === "fa" ? "fa" : "en";
+    document.documentElement.dir = shellDir;
+    document.documentElement.classList.toggle("font-fa", locale === "fa");
+  }, [locale, shellDir]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1420,6 +1418,19 @@ export default function HomePage() {
                     funnel icon + the radar card's own pills still
                     name the filter. Same button, same cycle handler. */}
                 <span className="whitespace-nowrap">{radarFilterLabel}</span>
+              </GlassPill>
+              <GlassPill
+                className="gap-1 px-2.5 max-[420px]:gap-0.5 max-[420px]:px-1.5 max-[420px]:text-[11px]"
+                aria-label={t.langToggle}
+                onClick={() => setLocale((prev) => (prev === "en" ? "fa" : "en"))}
+              >
+                <span className={locale === "en" ? "text-gold" : "text-muted"}>
+                  EN
+                </span>
+                <span className="text-muted">/</span>
+                <span className={locale === "fa" ? "text-gold" : "text-muted"}>
+                  فا
+                </span>
               </GlassPill>
             </div>
           </div>
