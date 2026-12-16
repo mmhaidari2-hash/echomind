@@ -16,6 +16,7 @@ import type { ContextWorkflow } from "./components/ActiveContextBar";
 import AssistantReply from "./components/AssistantReply";
 import AuthStatus from "./components/AuthStatus";
 import ChatInput from "./components/ChatInput";
+import CommandSearch from "./components/CommandSearch";
 import ContextDrawer from "./components/ContextDrawer";
 import ContextualSuggestions, {
   buildSuggestions,
@@ -261,7 +262,11 @@ function ThreadMessages({
 }
 
 export default function HomePage() {
-  const [locale, setLocale] = useState<Locale>("en");
+  // English-only visible UI (Mahdi, 15 Dec 2026): no Persian in the
+  // app, no language toggle, and a stored "fa" from an older build
+  // is ignored. Persian commands are still understood; every reply
+  // speaks English (openAppReplyLocale).
+  const locale = "en" as Locale;
   const [online, setOnline] = useState(false);
   // Round 6: the phone's own internet (Wi-Fi / mobile data), tracked
   // separately from the server health above. The offline banner must
@@ -404,8 +409,7 @@ export default function HomePage() {
   const shellDir = localeDir(locale);
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(LOCALE_KEY);
-    if (stored === "fa" || stored === "en") setLocale(stored);
+    window.localStorage.removeItem(LOCALE_KEY);
     setWatches(loadWatches());
     const storedBalance = loadBalance();
     setBalance(storedBalance.amount);
@@ -424,7 +428,7 @@ export default function HomePage() {
       try {
         const [profile, life] = await Promise.all([getMemoryProfile(), getLifeSnapshot()]);
         if (cancelled) return;
-        setPreferences(profile.preferences);
+        setPreferences({ ...profile.preferences, locale: "en" });
         setLifeSnapshot(life);
         setTagText(profile.tags.filter((tag) => tag.active).map((tag) => tag.label).join(", "));
         if (storedConvo) {
@@ -456,11 +460,10 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    window.localStorage.setItem(LOCALE_KEY, locale);
-    document.documentElement.lang = locale === "fa" ? "fa" : "en";
-    document.documentElement.dir = shellDir;
-    document.documentElement.classList.toggle("font-fa", locale === "fa");
-  }, [locale, shellDir]);
+    document.documentElement.lang = "en";
+    document.documentElement.dir = "ltr";
+    document.documentElement.classList.remove("font-fa");
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -1418,19 +1421,6 @@ export default function HomePage() {
                     name the filter. Same button, same cycle handler. */}
                 <span className="whitespace-nowrap">{radarFilterLabel}</span>
               </GlassPill>
-              <GlassPill
-                className="gap-1 px-2.5 max-[420px]:gap-0.5 max-[420px]:px-1.5 max-[420px]:text-[11px]"
-                aria-label={t.langToggle}
-                onClick={() => setLocale((prev) => (prev === "en" ? "fa" : "en"))}
-              >
-                <span className={locale === "en" ? "text-gold" : "text-muted"}>
-                  EN
-                </span>
-                <span className="text-muted">/</span>
-                <span className={locale === "fa" ? "text-gold" : "text-muted"}>
-                  فا
-                </span>
-              </GlassPill>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 max-[420px]:gap-1">
@@ -1896,6 +1886,7 @@ export default function HomePage() {
       {/* Mobile floating bottom dock — hidden on desktop, where the
           same ChatInput lives at the foot of the Chat panel. */}
       <div className="shrink-0 lg:hidden">
+      <CommandSearch onPick={(text) => setDraft(text)} />
       <ChatInput
         locale={locale}
         value={draft}
