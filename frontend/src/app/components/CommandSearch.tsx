@@ -68,6 +68,11 @@ export default function CommandSearch({ onPick }: Props) {
       >
         <div
           aria-hidden
+          className={`command-search-skin${bulge.on ? " is-on" : ""}`}
+          style={{ transformOrigin: `${bulge.x}% 50%` }}
+        />
+        <div
+          aria-hidden
           className={`command-search-bulge${bulge.on ? " is-on" : ""}`}
           style={{ left: `${bulge.x}%` }}
         />

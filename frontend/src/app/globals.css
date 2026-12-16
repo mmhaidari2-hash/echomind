@@ -1516,13 +1516,16 @@ html[dir="rtl"] body {
    Decorative layer only: input/caret/focus/hit-area never move. */
 .command-search{position:relative;margin:10px 14px 0}
 .command-search-glass{position:relative;display:flex;align-items:center;gap:8px;min-height:52px;
-  padding:0 14px;border-radius:999px;overflow:hidden;color:#f2eefc;
+  padding:0 14px;border-radius:999px;color:#f2eefc}
+.command-search-skin{position:absolute;inset:0;border-radius:999px;pointer-events:none;
   background:linear-gradient(150deg,rgba(30,28,48,.78),rgba(16,15,28,.85));
   border:1px solid rgba(167,139,250,.55);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -12px 24px rgba(0,0,0,.35),0 14px 34px rgba(0,0,0,.4);
-  backdrop-filter:blur(14px)}
+  backdrop-filter:blur(14px);
+  transition:transform .55s cubic-bezier(.2,1.6,.35,1)}
+.command-search-skin.is-on{transform:scale(1.015,1.07)}
 .command-search-glass:focus-within{outline:2px solid #a78bfa;outline-offset:2px}
-.command-search-bulge{position:absolute;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;
+.command-search-bulge{position:absolute;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;overflow:hidden;
   pointer-events:none;opacity:0;transform:scale(.55);
   background:radial-gradient(circle,rgba(196,181,253,.5),rgba(124,92,255,.18) 55%,transparent 72%);
   transition:opacity .45s ease,transform .6s cubic-bezier(.2,1.5,.35,1),left .18s ease-out}
@@ -1547,4 +1550,6 @@ html[dir="rtl"] body {
   border:1px solid rgba(167,139,250,.45);box-shadow:0 22px 50px rgba(0,0,0,.5)}
 @media (prefers-reduced-motion: reduce){
   .command-search-bulge{transition:none;display:none}
+  .command-search-skin{transition:none}
+  .command-search-skin.is-on{transform:none}
 }
