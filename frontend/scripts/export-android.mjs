@@ -1,9 +1,15 @@
 import { spawn } from "node:child_process";
-import { cpSync, existsSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { ICON_FILES } from "./icon-data.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const frontend = dirname(dirname(fileURLToPath(import.meta.url)));
+for (const [rel, b64] of Object.entries(ICON_FILES)) {
+  const dest = join(frontend, rel);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, Buffer.from(b64, "base64"));
+}
 process.env.CAPACITOR_BUILD = "1";
 process.env.NEXT_DIST_DIR = process.env.NEXT_DIST_DIR || ".next-android";
 process.env.NODE_ENV = "production";
