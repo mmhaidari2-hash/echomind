@@ -13,8 +13,8 @@ android {
         applicationId "com.echomind.assistant"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -33,6 +33,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Test package installs side-by-side with the old EchoMind
+            // (com.echomind.assistant.test) so signature mismatch with the
+            // previously installed build cannot block testing.
+            applicationIdSuffix ".test"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
