@@ -294,6 +294,8 @@ export default function HomePage() {
   /** Radar filter, owned here so the header filter pill, the radar
       card and the desktop radar all filter the same real data. */
   const [radarFilter, setRadarFilter] = useState<RadarFilter>("all");
+  const [modeLight, setModeLight] = useState(false);
+  const [modeRatio, setModeRatio] = useState(0);
   /** Receipts + undo (9 Dec 2026): the on-device action log and
       its UI state. The log instance lives for the page's life;
       records re-read from storage after mount (SSR-safe).
@@ -1476,6 +1478,50 @@ export default function HomePage() {
               desktop (lg:) the same cards reappear as a static
               3-column grid with a Chat panel; the deck machine is
               off there, all cards expanded. */}
+          <section className="lull-panel" aria-label={locale === "fa" ? "اکومایند" : "EchoMind"}>
+            <p className="text-2xl font-extrabold text-ink">{locale === "fa" ? "اکومایند" : "EchoMind"}</p>
+            <p className="mb-4 mt-1 text-sm text-muted">{locale === "fa" ? "دستیار صوتی فارسی و انگلیسی" : "Persian & English voice assistant"}</p>
+            <div className="lull-well"><b className="text-ink">{online ? (locale === "fa" ? "آمادهٔ فرمان" : "Ready for your command") : (locale === "fa" ? "آفلاین، هستهٔ محلی آماده" : "Offline, local core ready")}</b><span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-muted">{locale === "fa" ? "فا / EN" : "EN / فا"}</span></div>
+            <div className="lull-row">
+              <button type="button" className="lull-dial lull-touch" onClick={focusComposer}
+                onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--x", `${((e.clientX - r.left) / r.width) * 100}%`); e.currentTarget.style.setProperty("--y", `${((e.clientY - r.top) / r.height) * 100}%`); }}
+                aria-label={locale === "fa" ? "فرمان صوتی" : "Voice command"}>
+                <span className="text-3xl" aria-hidden>🎙</span>
+                <span className="px-4 text-center text-xs text-muted">{locale === "fa" ? "بگو: کروم رو باز کن" : "Say: open Chrome"}</span>
+                <span className="lull-wave" aria-hidden><i /><i /><i /><i /><i /></span>
+              </button>
+              <div className="lull-blobcard" aria-hidden>
+                <div className="lull-blob" style={{ width: 96, height: 82, top: 22, insetInlineStart: 18, transform: "rotate(-18deg)" }} />
+                <div className="lull-blob" style={{ width: 48, height: 48, borderRadius: "50%", bottom: 34, insetInlineStart: 66 }} />
+                <span className="absolute bottom-3 start-4 text-xs text-muted">{locale === "fa" ? "حباب نارنجی ذوب‌شونده" : "Melting orange jelly"}</span>
+              </div>
+            </div>
+            <div className="lull-fat">
+              <button type="button" className="lull-jelly lull-touch" onClick={focusComposer}
+                onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--x", `${((e.clientX - r.left) / r.width) * 100}%`); e.currentTarget.style.setProperty("--y", `${((e.clientY - r.top) / r.height) * 100}%`); }}>
+                {locale === "fa" ? "• در حال گوش دادن" : "• Listening"}
+              </button>
+              <button type="button" className="lull-plus lull-touch" aria-label={locale === "fa" ? "زمینه" : "Context"} onClick={() => setContextOpen(true)}>+</button>
+            </div>
+            <div className="lull-grid">
+              <div className="lull-tile">
+                <button type="button" aria-label={t.langToggle} onClick={() => setLocale((prev) => (prev === "en" ? "fa" : "en"))} className={`lull-lang lull-touch ${locale === "en" ? "en" : ""}`}><i /></button>
+                <p className="text-xs text-muted">{locale === "fa" ? "فارسی / English" : "English / فارسی"}</p>
+              </div>
+              <div className="lull-tile"><div className="lull-ring">260</div><p className="text-xs text-muted">{locale === "fa" ? "تست فرمان پاس" : "command tests pass"}</p></div>
+              <div className="lull-tile"><p className="pt-4 text-2xl font-extrabold text-ink">{actionRecords.length}</p><p className="text-xs text-muted">{locale === "fa" ? "کار انجام‌شده" : "actions done"}</p></div>
+            </div>
+            <div role="switch" aria-checked={modeLight} aria-label="Dark / Light" tabIndex={0}
+              className={`lull-mode ${modeLight ? "light" : ""}`}
+              onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); const r = e.currentTarget.getBoundingClientRect(); const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); setModeRatio(ratio); setModeLight(ratio > 0.5); }}
+              onPointerMove={(e) => { if (e.buttons !== 1) return; const r = e.currentTarget.getBoundingClientRect(); const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); setModeRatio(ratio); setModeLight(ratio > 0.5); }}
+              onPointerUp={() => { setModeRatio(modeLight ? 1 : 0); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setModeLight(!modeLight); setModeRatio(modeLight ? 0 : 1); } }}>
+              <span>{modeLight ? "LIGHT" : "DARK"}</span>
+              <div className="lull-knob" style={{ insetInlineStart: `calc(6px + ${modeRatio} * (100% - 76px))` }} />
+            </div>
+          </section>
+
           <CommandBrief locale={locale} onOpenPillar={(pillar) => openParsedPillar(pillar)} />
 
           {/* Receipts + undo (9 Dec 2026): after an action, its
