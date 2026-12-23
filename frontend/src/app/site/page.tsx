@@ -25,7 +25,7 @@
  */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { GlassCard, MotionReveal, SectionHeading, SpotlightCard, TiltCard, Waterfall } from "../components/Glass";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -275,22 +275,17 @@ const copy: Record<Locale, SiteCopy> = {
 };
 
 export default function SitePage() {
-  const [locale, setLocale] = useState<Locale>("en");
+  // English-only visible copy (Mahdi, 15 Dec 2026): no Persian
+  // toggle, a stored "fa" from an older build is ignored.
+  const locale = "en" as Locale;
   const t = copy[locale];
 
   useEffect(() => {
-    const stored = window.localStorage.getItem(LOCALE_KEY);
-    if (stored === "fa" || stored === "en") setLocale(stored);
+    window.localStorage.removeItem(LOCALE_KEY);
+    document.documentElement.lang = "en";
+    document.documentElement.dir = "ltr";
+    document.documentElement.classList.remove("font-fa");
   }, []);
-
-  useEffect(() => {
-    window.localStorage.setItem(LOCALE_KEY, locale);
-    document.documentElement.lang = locale === "fa" ? "fa" : "en";
-    document.documentElement.dir = locale === "fa" ? "rtl" : "ltr";
-    document.documentElement.classList.toggle("font-fa", locale === "fa");
-  }, [locale]);
-
-  const toggleLocale = () => setLocale(locale === "en" ? "fa" : "en");
 
   return (
     <div className="echomind-site-scroll bg-obsidian text-ink">
@@ -319,14 +314,6 @@ export default function SitePage() {
               </span>
             </Link>
             <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleLocale}
-                aria-label={locale === "en" ? "Switch to Persian" : "Switch to English"}
-                className="echomind-glass rounded-full px-3 py-1.5 text-xs font-semibold text-ink"
-              >
-                {locale === "en" ? "فارسی" : "English"}
-              </button>
               <Button asChild size="sm">
                 <Link href="/">{t.openApp}</Link>
               </Button>

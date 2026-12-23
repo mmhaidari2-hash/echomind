@@ -188,12 +188,10 @@ def _field(obj: object, name: str) -> object:
 
 
 def _reply_lang(message: str, lang: str) -> str:
-    """Persian when the user writes Persian, else the request locale."""
-    if any("\u0600" <= ch <= "\u06ff" for ch in message):
-        return "fa"
-    if any(ch.isalpha() for ch in message):
-        return "en"
-    return lang if lang in ("en", "fa") else "en"
+    """English always (Mahdi, 15 Dec 2026): no Persian visible in
+    the app. Persian messages are still understood; the guidance
+    reply speaks English."""
+    return "en"
 
 
 def _detect_connector(message: str) -> str | None:

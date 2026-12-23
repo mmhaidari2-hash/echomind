@@ -256,7 +256,7 @@ await hardCheck("«تقویم رو چک کن» -> calendar answer + info-only lo
   const world = freshWorld();
   const { route, reply } = await dispatch("تقویم رو چک کن", world);
   assert.equal(route, "calendar");
-  assert.ok(reply.startsWith("امروز این‌ها رو داری:"), reply);
+  assert.ok(reply.startsWith("Today you have:"), reply);
   assert.ok(reply.includes("Gym"), reply);
   const records = world.log.list();
   assert.equal(records.length, 1);
@@ -274,14 +274,14 @@ await hardCheck("«برگردون» after a calendar check -> honest info-only c
   await dispatch("تقویم رو چک کن", world);
   const { route, reply } = await dispatch("برگردون", world);
   assert.equal(route, "undo");
-  assert.equal(reply, "اون فقط یه جواب بود؛ چیزی برای برگردوندن نیست.");
+  assert.equal(reply, copy.en.undoCannotInfo);
 });
 
 await hardCheck("calendar permission missing -> honest permission reply + failed log entry", async () => {
   const world = freshWorld(calendarStub(false));
   const { route, reply } = await dispatch("تقویم رو چک کن", world);
   assert.equal(route, "calendar");
-  assert.equal(reply, copy.fa.calendarPermission);
+  assert.equal(reply, copy.en.calendarPermission);
   const records = world.log.list();
   assert.equal(records.length, 1);
   assert.equal(records[0].result, "failed");
@@ -292,7 +292,7 @@ await hardCheck("empty day -> honest nothing, still logged", async () => {
   const world = freshWorld(calendarStub(true, []));
   const { route, reply } = await dispatch("امروز چی دارم", world);
   assert.equal(route, "calendar");
-  assert.equal(reply, "امروز چیزی تو تقویمت نیست.");
+  assert.equal(reply, copy.en.calendarNoneToday);
   assert.equal(world.log.list().length, 1);
 });
 
@@ -302,7 +302,7 @@ await hardCheck("«تقویم رو باز کن» still opens the Calendar app", 
   const { route, reply } = await dispatch("تقویم رو باز کن", world);
   assert.equal(route, "open");
   assert.deepEqual(world.opened, ["calendar"]);
-  assert.equal(reply, copy.fa.openAppOpened.replace("{app}", OPEN_APP_TARGETS.calendar.label.fa));
+  assert.equal(reply, copy.en.openAppOpened.replace("{app}", OPEN_APP_TARGETS.calendar.label.en));
   assert.equal(world.log.list()[0].engine, "open-app");
 });
 
@@ -317,7 +317,7 @@ await hardCheck("«کروم رو باز کن» -> receipt + done log entry", asy
   const world = freshWorld();
   const { route, reply } = await dispatch("کروم رو باز کن", world);
   assert.equal(route, "open");
-  assert.equal(reply, copy.fa.openAppOpened.replace("{app}", OPEN_APP_TARGETS.chrome.label.fa));
+  assert.equal(reply, copy.en.openAppOpened.replace("{app}", OPEN_APP_TARGETS.chrome.label.en));
   const records = world.log.list();
   assert.equal(records.length, 1);
   assert.equal(records[0].action, "open:chrome");
@@ -330,7 +330,7 @@ await hardCheck("«لغوش کن» after Chrome -> app-opened cannot-undo, not i
   await dispatch("کروم رو باز کن", world);
   const { route, reply } = await dispatch("لغوش کن", world);
   assert.equal(route, "undo");
-  assert.equal(reply, copy.fa.undoCannotApp.replace("{app}", OPEN_APP_TARGETS.chrome.label.fa));
+  assert.equal(reply, copy.en.undoCannotApp.replace("{app}", OPEN_APP_TARGETS.chrome.label.en));
 });
 
 // ---- clarify seam ----
@@ -352,7 +352,7 @@ await hardCheck("mixed session: calendar, open, undo targets the LAST action hon
   // Last done action is Chrome (app-opened) — the calendar read
   // before it is info-only and cannot be undone either, so the
   // answer names Chrome, never a fake undo.
-  assert.equal(reply, copy.fa.undoCannotApp.replace("{app}", OPEN_APP_TARGETS.chrome.label.fa));
+  assert.equal(reply, copy.en.undoCannotApp.replace("{app}", OPEN_APP_TARGETS.chrome.label.en));
   const records = world.log.list();
   assert.equal(records.length, 2);
   assert.equal(records[0].engine, "open-app");

@@ -660,7 +660,7 @@ await hardCheck("«نه نه، برگردون» after an alarm cancels it", asyn
     "نه نه، برگردون",
     openAppReplyLocale("نه نه، برگردون", "en"),
   );
-  assert.equal(outcome.receipt, "آلارم ساعت هفت و نیم رو لغو کردم.");
+  assert.equal(outcome.receipt, "Cancelled the 7:30 alarm.");
 });
 await hardCheck("«لغوش کن» after Chrome -> honest cannot-undo", () => {
   const log = freshLog();
