@@ -1530,12 +1530,12 @@ button:active{background-image:radial-gradient(64px 50px at 50% 50%,rgba(255,255
 
 /* === Lull liquid-jelly design (Mahdi, 18 Dec 2026) — visible layout === */
 .echomind-app{background:#14161a}
-.lull-panel{border-radius:2rem;padding:1.15rem;background:linear-gradient(170deg,#22242a,#191b20);
+.lull-panel{max-width:100%;overflow:hidden;box-sizing:border-box;border-radius:2rem;padding:1.15rem;background:linear-gradient(170deg,#22242a,#191b20);
 box-shadow:inset 0 3px 4px rgba(255,255,255,.1),inset 0 -40px 64px rgba(0,0,0,.78),0 54px 100px -28px rgba(0,0,0,.98),0 18px 36px -12px rgba(0,0,0,.7)}
-.lull-well{border-radius:999px;padding:.8rem 1.1rem;display:flex;align-items:center;gap:.6rem;background:linear-gradient(180deg,#101216,#171920);
+.lull-well{max-width:100%;box-sizing:border-box;flex-wrap:wrap;border-radius:999px;padding:.8rem 1.1rem;display:flex;align-items:center;gap:.6rem;background:linear-gradient(180deg,#101216,#171920);
 box-shadow:inset 0 18px 34px rgba(0,0,0,.95),inset 0 -3px 4px rgba(255,255,255,.12)}
-.lull-row{display:flex;gap:.9rem;margin-top:1rem}
-.lull-dial{flex:none;width:44vw;height:44vw;max-width:170px;max-height:170px;border-radius:50%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;color:#f2f0ec;border:0;
+.lull-row{display:flex;gap:.9rem;margin-top:1rem;max-width:100%;min-width:0}
+.lull-dial{flex:none;width:min(42vw,170px);height:min(42vw,170px);max-width:100%;border-radius:50%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;color:#f2f0ec;border:0;
 background:radial-gradient(70% 70% at 50% 42%,#20222a,#14161b);
 box-shadow:inset 0 32px 58px rgba(0,0,0,.97),inset 0 -5px 7px rgba(255,255,255,.14),0 34px 64px -22px rgba(0,0,0,.95)}
 .lull-dial:before{content:"";position:absolute;inset:12px;border-radius:50%;border:2px solid rgba(255,255,255,.06);border-top-color:#ff7a33;transform:rotate(38deg);pointer-events:none}
@@ -1543,20 +1543,21 @@ box-shadow:inset 0 32px 58px rgba(0,0,0,.97),inset 0 -5px 7px rgba(255,255,255,.
 .lull-wave i{width:4px;border-radius:99px;background:#ffb98a;height:7px;animation:lullwave 1s ease-in-out infinite}
 .lull-wave i:nth-child(2){animation-delay:.12s}.lull-wave i:nth-child(3){animation-delay:.24s}.lull-wave i:nth-child(4){animation-delay:.36s}.lull-wave i:nth-child(5){animation-delay:.48s}
 @keyframes lullwave{0%,100%{height:7px}50%{height:20px}}
-.lull-blobcard{flex:1;min-width:0;border-radius:1.8rem;position:relative;overflow:hidden;min-height:150px;background:linear-gradient(170deg,#23252d,#171920);
+.lull-blobcard{flex:1;min-width:0;max-width:100%;border:0;color:inherit;font:inherit;text-align:start;cursor:pointer;padding:0;border-radius:1.8rem;position:relative;overflow:hidden;min-height:150px;background:linear-gradient(170deg,#23252d,#171920);
 box-shadow:inset 0 3px 4px rgba(255,255,255,.1),inset 0 -32px 52px rgba(0,0,0,.78),0 38px 72px -24px rgba(0,0,0,.95)}
 .lull-blob{position:absolute;border-radius:46% 54% 58% 42%/52% 44% 56% 48%;
 background:radial-gradient(55% 45% at 34% 24%,rgba(255,255,255,.95),rgba(255,214,178,.55) 42%,transparent 68%),linear-gradient(180deg,rgba(255,214,178,.85),rgba(255,154,77,.55) 38%,rgba(255,122,51,.42) 72%,rgba(232,93,23,.55));
 box-shadow:inset 0 -18px 28px rgba(180,70,10,.45),inset 0 4px 6px rgba(255,255,255,.8),inset 0 0 26px rgba(255,190,130,.55),0 18px 36px -12px rgba(255,122,51,.55)}
-.lull-fat{margin-top:1rem;border-radius:999px;padding:.45rem;display:flex;gap:.6rem;align-items:center;background:linear-gradient(180deg,#101216,#171920);
+.lull-fat{margin-top:1rem;max-width:100%;min-width:0;box-sizing:border-box;border-radius:999px;padding:.45rem;display:flex;gap:.6rem;align-items:center;background:linear-gradient(180deg,#101216,#171920);
 box-shadow:inset 0 18px 34px rgba(0,0,0,.95),inset 0 -3px 4px rgba(255,255,255,.12)}
-.lull-jelly{flex:1;position:relative;overflow:hidden;border:0;border-radius:999px;padding:1rem;text-align:center;font-weight:800;color:#fff;text-shadow:0 0 14px rgba(255,190,130,.85);
+.lull-jelly{flex:1;min-width:0;position:relative;overflow:hidden;border:0;border-radius:999px;padding:1rem;text-align:center;font-weight:800;color:#fff;text-shadow:0 0 14px rgba(255,190,130,.85);
 background:radial-gradient(70% 90% at 50% 0%,rgba(255,255,255,.75),transparent 55%),linear-gradient(180deg,rgba(255,214,178,.85),rgba(255,154,77,.55) 38%,rgba(255,122,51,.42) 72%,rgba(232,93,23,.55));
 box-shadow:inset 0 3px 4px rgba(255,255,255,.65),inset 0 -12px 20px rgba(180,70,10,.4),0 18px 36px -12px rgba(255,122,51,.55)}
 .lull-plus{flex:none;width:54px;height:54px;border-radius:50%;border:0;font-size:1.5rem;color:#d8d5cd;
 background:radial-gradient(70% 70% at 50% 40%,#23252d,#14161b);box-shadow:inset 0 10px 20px rgba(0,0,0,.85),inset 0 -2px 3px rgba(255,255,255,.09)}
-.lull-grid{display:flex;gap:.8rem;margin-top:1rem}
-.lull-tile{flex:1;min-width:0;border-radius:1.8rem;padding:.9rem .4rem;text-align:center;background:linear-gradient(170deg,#22242a,#191b20);
+button.lull-tile{cursor:pointer}
+.lull-grid{display:flex;gap:.8rem;margin-top:1rem;max-width:100%;min-width:0}
+.lull-tile{flex:1;min-width:0;max-width:100%;overflow:hidden;border:0;color:inherit;font:inherit;border-radius:1.8rem;padding:.9rem .4rem;text-align:center;background:linear-gradient(170deg,#22242a,#191b20);
 box-shadow:inset 0 3px 4px rgba(255,255,255,.1),inset 0 -32px 52px rgba(0,0,0,.75),0 38px 72px -24px rgba(0,0,0,.95)}
 .lull-lang{width:78px;height:44px;border:1px solid rgba(255,138,61,.65);border-radius:999px;margin:.4rem auto;position:relative;border:0;
 background:radial-gradient(70% 90% at 50% 0%,rgba(255,255,255,.75),transparent 55%),linear-gradient(180deg,rgba(255,214,178,.85),rgba(255,154,77,.55) 38%,rgba(255,122,51,.42) 72%,rgba(232,93,23,.55));
@@ -1570,7 +1571,7 @@ background:radial-gradient(closest-side,#1b1d23 72%,transparent 73%),conic-gradi
 box-shadow:inset 0 12px 22px rgba(0,0,0,.75),0 16px 32px -14px rgba(0,0,0,.85)}
 /* Premium 3D mode toggle: page never changes; inside stays black;
    only the rim strip changes colour; strip shadow falls on knob. */
-.lull-mode{margin-top:1rem;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;min-height:76px;border-radius:999px;
+.lull-mode{margin-top:1rem;max-width:100%;box-sizing:border-box;overflow:hidden;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;min-height:76px;border-radius:999px;
 display:flex;align-items:center;justify-content:center;font-weight:800;letter-spacing:.2em;color:#ffb98a;text-shadow:0 0 16px rgba(255,150,80,.9);
 background:linear-gradient(180deg,#0a0b0e,#101216);border:3px solid rgba(255,122,51,.95);
 box-shadow:inset 0 22px 40px rgba(0,0,0,.97),inset 0 -3px 4px rgba(255,255,255,.1),0 0 26px rgba(255,122,51,.65),0 24px 44px -14px rgba(0,0,0,.95)}
