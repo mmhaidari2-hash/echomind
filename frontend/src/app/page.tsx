@@ -295,6 +295,21 @@ export default function HomePage() {
       card and the desktop radar all filter the same real data. */
   const [radarFilter, setRadarFilter] = useState<RadarFilter>("all");
   const [modeLight, setModeLight] = useState(false);
+  /** Real listening state, broadcast by ChatInput as
+      "echomind-listening" — the Listening pill and mic dial read
+      it, so their label is never a fake always-on "Listening". */
+  const [listening, setListening] = useState(false);
+  useEffect(() => {
+    const onListening = (event: Event) => {
+      setListening(
+        Boolean(
+          (event as CustomEvent<{ listening?: boolean }>).detail?.listening,
+        ),
+      );
+    };
+    window.addEventListener("echomind-listening", onListening);
+    return () => window.removeEventListener("echomind-listening", onListening);
+  }, []);
   const [modeRatio, setModeRatio] = useState(0);
   /** Receipts + undo (9 Dec 2026): the on-device action log and
       its UI state. The log instance lives for the page's life;
@@ -1285,6 +1300,31 @@ export default function HomePage() {
     visible?.focus();
   };
 
+  /** Mic dial + Listening pill: really start/stop voice input.
+      ChatInput listens for these exact events (NativeShell
+      LISTEN_REQUEST / LISTEN_STOP_REQUEST) and broadcasts the
+      real state back as "echomind-listening". */
+  const toggleListening = () => {
+    window.dispatchEvent(
+      listening
+        ? new Event("echomind-listen-stop-request")
+        : new CustomEvent("echomind-listen-request", {
+            detail: { mode: "tap" },
+          }),
+    );
+  };
+
+  /** The + button: a real new conversation — clear the draft and
+      the thread, drop the conversation id, focus the composer. */
+  const startNewConversation = () => {
+    setDraft("");
+    setMessages([]);
+    setConversationId(undefined);
+    setActiveIntent(undefined);
+    setSurface("home");
+    window.setTimeout(focusComposer, 50);
+  };
+
   /** Rail / desktop scroll: bring a desktop section under the
       sticky header inside the main scroller. */
   const scrollToSection = (id: string) => {
@@ -1483,33 +1523,33 @@ export default function HomePage() {
             <p className="mb-4 mt-1 text-sm text-muted">{locale === "fa" ? "دستیار صوتی فارسی و انگلیسی" : "Persian & English voice assistant"}</p>
             <div className="lull-well"><b className="text-ink">{online ? (locale === "fa" ? "آمادهٔ فرمان" : "Ready for your command") : (locale === "fa" ? "آفلاین، هستهٔ محلی آماده" : "Offline, local core ready")}</b><span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-muted">{locale === "fa" ? "فا / EN" : "EN / فا"}</span></div>
             <div className="lull-row">
-              <button type="button" className="lull-dial lull-touch" onClick={focusComposer}
+              <button type="button" className="lull-dial lull-touch" onClick={toggleListening} aria-pressed={listening}
                 onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--x", `${((e.clientX - r.left) / r.width) * 100}%`); e.currentTarget.style.setProperty("--y", `${((e.clientY - r.top) / r.height) * 100}%`); }}
                 aria-label={locale === "fa" ? "فرمان صوتی" : "Voice command"}>
                 <span className="text-3xl" aria-hidden>🎙</span>
-                <span className="px-4 text-center text-xs text-muted">{locale === "fa" ? "بگو: کروم رو باز کن" : "Say: open Chrome"}</span>
+                <span className="px-4 text-center text-xs text-muted">{listening ? (locale === "fa" ? "در حال گوش دادن… بزن تا وایسه" : "Listening… tap to stop") : (locale === "fa" ? "بگو: کروم رو باز کن" : "Say: open Chrome")}</span>
                 <span className="lull-wave" aria-hidden><i /><i /><i /><i /><i /></span>
               </button>
-              <div className="lull-blobcard" aria-hidden>
-                <div className="lull-blob" style={{ width: 96, height: 82, top: 22, insetInlineStart: 18, transform: "rotate(-18deg)" }} />
-                <div className="lull-blob" style={{ width: 48, height: 48, borderRadius: "50%", bottom: 34, insetInlineStart: 66 }} />
-                <span className="absolute bottom-3 start-4 text-xs text-muted">{locale === "fa" ? "حباب نارنجی ذوب‌شونده" : "Melting orange jelly"}</span>
-              </div>
+              <button type="button" className="lull-blobcard lull-touch" onClick={toggleListening} aria-pressed={listening}
+                aria-label={listening ? (locale === "fa" ? "وایسا، گوش نده" : "Stop listening") : (locale === "fa" ? "گوش بده" : "Start listening")}>
+                <span className="lull-blob" aria-hidden style={{ width: "62%", height: "55%", top: "10%", insetInlineStart: "10%", transform: "rotate(-18deg)" }} />
+                <span className="lull-blob" aria-hidden style={{ width: "32%", height: "32%", borderRadius: "50%", bottom: "20%", insetInlineStart: "52%" }} />
+                <span className="absolute bottom-3 start-4 text-xs text-muted">{listening ? (locale === "fa" ? "در حال گوش دادن…" : "Listening…") : (locale === "fa" ? "حباب نارنجی — بزن و بگو" : "Orange jelly — tap and talk")}</span>
+              </button>
             </div>
             <div className="lull-fat">
-              <button type="button" className="lull-jelly lull-touch" onClick={focusComposer}
+              <button type="button" className="lull-jelly lull-touch" onClick={toggleListening} aria-pressed={listening}
                 onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--x", `${((e.clientX - r.left) / r.width) * 100}%`); e.currentTarget.style.setProperty("--y", `${((e.clientY - r.top) / r.height) * 100}%`); }}>
-                {locale === "fa" ? "• در حال گوش دادن" : "• Listening"}
+                {listening ? (locale === "fa" ? "• در حال گوش دادن" : "• Listening") : (locale === "fa" ? "بزن و بگو" : "Tap and talk")}
               </button>
-              <button type="button" className="lull-plus lull-touch" aria-label={locale === "fa" ? "زمینه" : "Context"} onClick={() => setContextOpen(true)}>+</button>
+              <button type="button" className="lull-plus lull-touch" aria-label={locale === "fa" ? "گفت‌وگوی تازه" : "New conversation"} onClick={startNewConversation}>+</button>
             </div>
             <div className="lull-grid">
-              <div className="lull-tile">
-                <button type="button" aria-label={t.langToggle} onClick={() => setLocale((prev) => (prev === "en" ? "fa" : "en"))} className={`lull-lang lull-touch ${locale === "en" ? "en" : ""}`}><i /></button>
-                <p className="text-xs text-muted">{locale === "fa" ? "فارسی / English" : "English / فارسی"}</p>
-              </div>
-              <div className="lull-tile"><div className="lull-ring">260</div><p className="text-xs text-muted">{locale === "fa" ? "تست فرمان پاس" : "command tests pass"}</p></div>
-              <div className="lull-tile"><p className="pt-4 text-2xl font-extrabold text-ink">{actionRecords.length}</p><p className="text-xs text-muted">{locale === "fa" ? "کار انجام‌شده" : "actions done"}</p></div>
+              <div className="lull-tile"><div className="lull-ring" style={{ background: `radial-gradient(closest-side,#1b1d23 72%,transparent 73%),conic-gradient(#ff7a33 0 ${Math.min(100, messages.length * 5)}%,#2a2c33 ${Math.min(100, messages.length * 5)}% 100%)` }}>{messages.length}</div><p className="text-xs text-muted">{locale === "fa" ? "پیام این نشست" : "messages this session"}</p></div>
+              <button type="button" className="lull-tile lull-touch" aria-label={copy[locale].logOpen}
+                onClick={() => { refreshActionRecords(); setSurface("log"); scrollToSurface(); }}>
+                <p className="pt-4 text-2xl font-extrabold text-ink">{actionRecords.length}</p><p className="text-xs text-muted">{locale === "fa" ? "کار انجام‌شده — بزن ببین" : "actions done — tap to see"}</p>
+              </button>
             </div>
             <div role="switch" aria-checked={modeLight} aria-label="Dark / Light" tabIndex={0}
               className={`lull-mode ${modeLight ? "light" : ""}`}
